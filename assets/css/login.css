@@ -1,0 +1,335 @@
+/* ─────────────────────────────────────────────
+   로그인 화면
+   소개(왼쪽)와 로그인 카드(오른쪽)를 화면 가운데에 모아,
+   두 덩어리의 높이를 비슷하게 맞춰 시선이 흩어지지 않게 한다.
+   ───────────────────────────────────────────── */
+.login {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 56px 40px;
+}
+.login__stage {
+  display: grid;
+  grid-template-columns: minmax(0, 560px) minmax(0, 440px);
+  align-items: center;
+  justify-content: center;
+  gap: clamp(56px, 7vw, 120px);
+  width: 100%;
+  max-width: 1180px;
+}
+
+/* ── 왼쪽: 서비스 소개 ──────────────────────── */
+.login__intro {
+  min-width: 0;
+}
+.brand--login {
+  gap: 16px;
+  padding: 0;
+  margin-bottom: 40px;
+}
+.brand--login .brand__mark {
+  width: 60px;
+  height: 60px;
+  border-radius: 19px;
+}
+.brand--login .brand__mark svg {
+  width: 32px;
+  height: 32px;
+}
+.brand--login .brand__text {
+  gap: 5px;
+}
+.brand--login .brand__name {
+  gap: 10px;
+  font-size: 36px;
+}
+.brand--login .brand__en {
+  padding: 3px 9px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.brand--login .brand__org {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.login__title {
+  font-size: clamp(34px, 3vw, 50px);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.18;
+}
+.login__lead {
+  margin-top: 20px;
+  font-size: var(--fs-lg);
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.login__lead strong {
+  color: var(--text);
+  font-weight: 700;
+}
+.login__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.login__steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px 9px 9px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-full);
+  background: rgba(255, 255, 255, 0.6);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  opacity: 0;
+  animation: rise var(--dur-3) var(--ease-out) forwards;
+}
+.login__steps li:nth-child(1) { animation-delay: 0.3s; }
+.login__steps li:nth-child(2) { animation-delay: 0.42s; }
+.login__steps li:nth-child(3) { animation-delay: 0.54s; }
+.login__steps span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--grad-primary);
+  color: #fff;
+  font-size: var(--fs-sm);
+  font-weight: 800;
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ── 오른쪽: 로그인 카드 + 카드 뒤에 비치는 예시 ── */
+.login__panel {
+  position: relative;
+  min-width: 0;
+}
+.login__card {
+  position: relative;
+  z-index: 1;
+  padding: 40px 36px 32px;
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: var(--shadow-3);
+  animation: rise 0.5s var(--ease-out) both;
+}
+.login__card h2 {
+  font-size: var(--fs-3xl);
+  font-weight: 800;
+}
+.login__card > p {
+  margin-top: 8px;
+  color: var(--text-2);
+}
+.btn--google {
+  margin-top: 32px;
+  --btn-bg: #fff;
+  --btn-border: rgba(35, 18, 61, 0.1);
+  box-shadow: 0 4px 14px rgba(76, 29, 149, 0.08);
+}
+.btn--google:hover {
+  box-shadow: 0 10px 26px rgba(76, 29, 149, 0.14);
+}
+.btn--google svg {
+  width: 22px;
+  height: 22px;
+}
+.login__hint {
+  display: grid;
+  gap: 10px;
+  margin-top: 28px;
+}
+.login__hint > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  background: rgba(255, 255, 255, 0.7);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.login__hint strong {
+  color: var(--text);
+  font-size: var(--fs-md);
+}
+.login__hint-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}
+.login__hint-icon svg {
+  width: 20px;
+  height: 20px;
+}
+.login__foot {
+  margin-top: 24px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+/* 카드 오른쪽 위 뒤에 비치는 "다음 운행" 예시 — 유리 카드 너머로 흐리게 보인다 */
+.hero--mini {
+  position: absolute;
+  z-index: 0;
+  top: -84px;
+  right: -64px;
+  width: 300px;
+  min-height: 176px;
+  padding: 18px 20px;
+  transform: rotate(7deg);
+  animation: float-a 7s ease-in-out infinite;
+  pointer-events: none;
+}
+.hero--mini .hero__title {
+  font-size: var(--fs-xl);
+}
+.hero--mini .route__pt b {
+  font-size: var(--fs-lg);
+}
+.hero--mini:hover {
+  transform: rotate(7deg);
+}
+/* 카드 왼쪽 아래 모서리에 걸친 작은 예시 */
+.login__chip {
+  position: absolute;
+  z-index: 2;
+  left: -56px;
+  bottom: -38px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px 12px 12px;
+  border-radius: var(--r-lg);
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: var(--shadow-2);
+  animation: float-b 6s ease-in-out infinite;
+  pointer-events: none;
+}
+.login__chip div {
+  display: grid;
+  line-height: 1.25;
+}
+.login__chip small {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--text-3);
+}
+.login__chip b {
+  font-size: var(--fs-xl);
+  font-weight: 800;
+}
+@keyframes float-a {
+  50% { transform: rotate(7deg) translateY(-8px); }
+}
+@keyframes float-b {
+  50% { transform: translateY(-6px); }
+}
+
+/* ── 반응형 ─────────────────────────────────── */
+/* 세로가 짧은 화면: 카드 위로 튀어나오는 예시는 숨김 */
+@media (max-height: 760px) {
+  .hero--mini {
+    display: none;
+  }
+}
+
+@media (max-width: 1279px) {
+  .login__stage {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+    gap: 48px;
+  }
+  .hero--mini,
+  .login__chip {
+    display: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .login {
+    place-items: start center;
+    padding: 28px 18px 40px;
+  }
+  .login__stage {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 520px;
+    gap: 28px;
+  }
+  .brand--login {
+    margin-bottom: 28px;
+  }
+  .brand--login .brand__mark {
+    width: 50px;
+    height: 50px;
+    border-radius: 16px;
+  }
+  .brand--login .brand__name {
+    font-size: 30px;
+  }
+  .brand--login .brand__org {
+    font-size: var(--fs-xs);
+  }
+  .login__title {
+    font-size: 30px;
+  }
+  .login__lead {
+    font-size: var(--fs-md);
+  }
+  .login__steps {
+    margin-top: 22px;
+  }
+  .login__steps li {
+    padding: 7px 13px 7px 7px;
+    font-size: var(--fs-sm);
+  }
+  .login__steps span {
+    width: 26px;
+    height: 26px;
+  }
+  .login__card {
+    padding: 28px 22px 24px;
+  }
+  .login__card h2 {
+    font-size: var(--fs-2xl);
+  }
+  .btn--google {
+    margin-top: 22px;
+  }
+}
+
+/* 큰 화면(1600px 이상): 가운데 덩어리를 조금 키워 빈 느낌을 줄임 */
+@media (min-width: 1600px) and (min-height: 900px) {
+  .login__stage {
+    grid-template-columns: minmax(0, 620px) minmax(0, 470px);
+    max-width: 1280px;
+  }
+  .brand--login .brand__name {
+    font-size: 40px;
+  }
+  .login__title {
+    font-size: 58px;
+  }
+  .login__card {
+    padding: 46px 40px 36px;
+  }
+}

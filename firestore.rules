@@ -1,0 +1,461 @@
+rules_version = '2';
+
+// 아이·벗(AI·BUS) — Firestore 보안 규칙
+// 원칙: 기본은 "모두 거부". 기능마다 필요한 것만 열고 tests/rules 자동 테스트로 허용·거부를 함께 확인한다.
+//
+// 계정 종류
+//  - 주무관(officer): 구글 또는 이메일(확인 완료) 로그인. users/{uid}.kind == 'officer'
+//  - 교직원(staff): 학교 링크에서 만든 아이디. Firebase에는 내부용 가짜 주소로 저장된다.
+//      <아이디변환값>@g<계정번호>.<링크코드 소문자>.aibus.invalid
+//  - 학교 소속 여부는 users/{uid} 의 schoolId·memberId 와 members 문서의 uid·status 로 판단한다.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── 공통 도우미 ─────────────────────────────────
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function doc(p) {
+      return path('/databases/' + database + '/documents/' + p);
+    }
+
+    function isSuperAdmin() {
+      // config/superAdmins 는 Firebase 콘솔에서만 수정한다(아래에서 쓰기 금지).
+      return signedIn()
+        && exists(/databases/$(database)/documents/config/superAdmins)
+        && request.auth.uid in get(/databases/$(database)/documents/config/superAdmins).data.uids;
+    }
+
+    function emailVerified() {
+      return signedIn() && request.auth.token.email_verified == true;
+    }
+
+    function hasProfile() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function me() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function member(sid, mid) {
+      return get(/databases/$(database)/documents/schools/$(sid)/members/$(mid)).data;
+    }
+
+    // 이 학교의 활성 구성원인가
+    function isMember(sid) {
+      return hasProfile()
+        && me().get('schoolId', '') == sid
+        && member(sid, me().memberId).uid == request.auth.uid
+        && member(sid, me().memberId).status == 'active';
+    }
+
+    function roleIn(sid, roles) {
+      return isMember(sid) && member(sid, me().memberId).role in roles;
+    }
+
+    function isManager(sid) {   // 학교관리자 + 부관리자
+      return roleIn(sid, ['admin', 'subadmin']);
+    }
+
+    function isSchoolAdmin(sid) {
+      return roleIn(sid, ['admin']);
+    }
+
+    function linkCodeOf(sid) {
+      return get(/databases/$(database)/documents/schools/$(sid)).data.linkCode;
+    }
+
+    // 교직원 아이디의 내부용 로그인 주소
+    function staffEmail(enc, gen, code) {
+      return enc + '@g' + string(gen) + '.' + code.lower() + '.aibus.invalid';
+    }
+
+    function isText(v, min, max) {
+      return v is string && v.size() >= min && v.size() <= max;
+    }
+
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    function isInt(v, min, max) {
+      return v is int && v >= min && v <= max;
+    }
+
+    function pad2(n) {
+      return (n < 10 ? '0' : '') + string(n);
+    }
+
+    // 오늘 날짜(한국 시간) 'YYYY-MM-DD'
+    function todayKst() {
+      let t = request.time + duration.value(9, 'h');
+      return string(t.year()) + '-' + pad2(t.month()) + '-' + pad2(t.day());
+    }
+
+    function isDate(v) {
+      return v is string && v.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function isTime(v) {
+      return v is string && v.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    // ── 설정 ────────────────────────────────────────
+    match /config/superAdmins {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
+
+    // ── 로그인 계정 → 소속 ───────────────────────────
+    match /users/{userId} {
+      allow get: if signedIn() && (request.auth.uid == userId || isSuperAdmin());
+      allow list: if isSuperAdmin();
+
+      allow create: if signedIn() && request.auth.uid == userId && (
+        // 주무관: 확인된 이메일(구글은 항상 확인됨)만
+        (
+          request.resource.data.keys().hasOnly(['kind', 'name', 'email', 'createdAt'])
+          && request.resource.data.kind == 'officer'
+          && emailVerified()
+          && request.resource.data.email == request.auth.token.email
+          && isText(request.resource.data.name, 1, 20)
+          && request.resource.data.createdAt == request.time
+        )
+        ||
+        // 교직원: 같은 일괄 쓰기에서 자기 직원 문서가 이 계정에 연결돼 있어야 함
+        (
+          request.resource.data.keys().hasOnly(['kind', 'schoolId', 'memberId', 'createdAt'])
+          && request.resource.data.kind == 'staff'
+          && request.resource.data.createdAt == request.time
+          && getAfter(doc('schools/' + request.resource.data.schoolId + '/members/' + request.resource.data.memberId)).data.uid == userId
+        )
+      );
+
+      allow update: if isSuperAdmin()
+        || (signedIn() && request.auth.uid == userId
+            && resource.data.kind == 'officer'
+            && changedOnly(['name'])
+            && isText(request.resource.data.name, 1, 20));
+      allow delete: if false;
+    }
+
+    // ── 학교 버스 개설 신청 (문서 ID = 나이스 학교코드) ──
+    match /applications/{sid} {
+      allow get, list: if isSuperAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if emailVerified()
+        && hasProfile()
+        && me().kind == 'officer'
+        && !('schoolId' in me())
+        && !exists(doc('schools/' + sid))
+        && request.resource.data.keys().hasOnly(
+             ['uid', 'email', 'schoolId', 'schoolName', 'name', 'positionId', 'status', 'createdAt', 'consentAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.schoolId == sid
+        && isText(request.resource.data.schoolName, 1, 40)
+        && isText(request.resource.data.name, 1, 20)
+        && isText(request.resource.data.positionId, 1, 30)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.consentAt == request.time;
+
+      allow update: if isSuperAdmin();
+      allow delete: if isSuperAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+
+    // ── 학교 공개 정보: 이름, [새 직원 받기] ───────────
+    // 링크로 들어온 교직원이 로그인 전에 학교 이름을 봐야 하므로 한 건 조회는 누구나 가능.
+    match /schoolPublic/{sid} {
+      allow get: if true;
+      allow list: if signedIn();
+      allow create, delete: if isSuperAdmin();
+      allow update: if isSuperAdmin()
+        || (isSchoolAdmin(sid) && changedOnly(['open']) && request.resource.data.open is bool);
+    }
+
+    // ── 공유 링크 코드 → 학교 (한 번 만들면 바뀌지 않음) ──
+    match /links/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if code.matches('^[2-9A-HJKMNP-Z]{6}$')
+        && request.resource.data.keys().hasOnly(['schoolId', 'createdAt'])
+        && request.resource.data.createdAt == request.time
+        && isSchoolAdmin(request.resource.data.schoolId)
+        && get(doc('schools/' + request.resource.data.schoolId)).data.linkCode == null
+        && getAfter(doc('schools/' + request.resource.data.schoolId)).data.linkCode == code;
+      allow update, delete: if false;
+    }
+
+    // ── 학교 ────────────────────────────────────────
+    match /schools/{sid} {
+      allow get: if isMember(sid) || isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin();
+      allow update: if isSuperAdmin()
+        // 관리자·부관리자: 학교 정보(대표 전화, 기본 출발지)
+        || (isManager(sid)
+            && changedOnly(['phone', 'origin', 'updatedAt'])
+            && isText(request.resource.data.get('phone', ''), 0, 20)
+            && request.resource.data.get('phone', '').matches('^[0-9-]*$')
+            && isText(request.resource.data.get('origin', ''), 0, 60)
+            && request.resource.data.updatedAt == request.time)
+        || (isSchoolAdmin(sid)
+            && changedOnly(['linkCode'])
+            && resource.data.linkCode == null
+            && request.resource.data.linkCode is string
+            && getAfter(doc('links/' + request.resource.data.linkCode)).data.schoolId == sid);
+      allow delete: if false;
+
+      // ── 직원 (주무관 포함) ─────────────────────────
+      match /members/{mid} {
+        allow get: if isManager(sid) || isSuperAdmin()
+          || (isMember(sid) && me().memberId == mid);
+        allow list: if isManager(sid) || isSuperAdmin();
+
+        // 교직원이 링크에서 스스로 등록 ([새 직원 받기]가 켜져 있을 때만)
+        allow create: if isSuperAdmin() || (
+          signedIn()
+          && get(doc('schoolPublic/' + sid)).data.open == true
+          && request.resource.data.keys().hasOnly(
+               ['name', 'positionId', 'loginId', 'loginEnc', 'role', 'uid', 'status', 'createdAt', 'consentAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.role == 'member'
+          && request.resource.data.status == 'active'
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.consentAt == request.time
+          && isText(request.resource.data.name, 1, 20)
+          && isText(request.resource.data.positionId, 1, 30)
+          && isText(request.resource.data.loginId, 2, 20)
+          && isText(request.resource.data.loginEnc, 2, 62)
+          && getAfter(doc('schools/' + sid + '/logins/' + request.resource.data.loginEnc)).data.memberId == mid
+          && request.auth.token.email == staffEmail(
+               request.resource.data.loginEnc,
+               getAfter(doc('schools/' + sid + '/logins/' + request.resource.data.loginEnc)).data.gen,
+               linkCodeOf(sid))
+        );
+
+        allow update: if isSuperAdmin()
+          // 본인: 성명·직위·알림 확인 시각
+          || (isMember(sid) && me().memberId == mid
+              && changedOnly(['name', 'positionId', 'seenAt'])
+              && isText(request.resource.data.name, 1, 20)
+              && isText(request.resource.data.positionId, 1, 30))
+          // 직원 삭제(되돌리기): 학교관리자는 교직원·부관리자, 부관리자는 일반 교직원만
+          //  (학교관리자 문서는 누구도 삭제할 수 없음 — 권한 인계로만 바뀜)
+          || (changedOnly(['status'])
+              && request.resource.data.status in ['active', 'removed']
+              && ((isSchoolAdmin(sid) && resource.data.role in ['member', 'subadmin'])
+                  || (isManager(sid) && resource.data.role == 'member')))
+          // 학교관리자: 부관리자 지정·해제 (등록된 직원만)
+          || (isSchoolAdmin(sid) && resource.data.role in ['member', 'subadmin']
+              && resource.data.status == 'active'
+              && changedOnly(['role'])
+              && request.resource.data.role in ['member', 'subadmin'])
+          // 비밀번호 초기화: 새 로그인 계정 + 맞는 초기화 코드
+          || (signedIn()
+              && resource.data.status == 'active'
+              && resource.data.role != 'admin'
+              && changedOnly(['uid', 'lastReset'])
+              && request.resource.data.uid == request.auth.uid
+              && exists(doc('schools/' + sid + '/resets/' + mid))
+              && get(doc('schools/' + sid + '/resets/' + mid)).data.code == request.resource.data.lastReset
+              && get(doc('schools/' + sid + '/resets/' + mid)).data.expiresAt > request.time
+              && getAfter(doc('schools/' + sid + '/logins/' + resource.data.loginEnc)).data.gen
+                   == get(doc('schools/' + sid + '/logins/' + resource.data.loginEnc)).data.gen + 1
+              && request.auth.token.email == staffEmail(
+                   resource.data.loginEnc,
+                   getAfter(doc('schools/' + sid + '/logins/' + resource.data.loginEnc)).data.gen,
+                   linkCodeOf(sid)));
+        allow delete: if false;
+      }
+
+      // ── 버스 (지우지 않고 '사용 안 함'으로 바꾼다: 지난 배차 기록이 버스를 가리키므로) ──
+      match /buses/{bid} {
+        allow read: if isMember(sid) || isSuperAdmin();
+        allow create: if isManager(sid) && validBus() && request.resource.data.createdAt == request.time;
+        allow update: if isManager(sid) && validBus()
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if false;
+
+        function validBus() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['plate', 'model', 'seats', 'size', 'driverName', 'driverPhone', 'active', 'createdAt', 'updatedAt'])
+            && isText(d.plate, 2, 20)
+            && isText(d.model, 0, 30)
+            && d.seats is int && d.seats >= 1 && d.seats <= 90
+            && d.size in ['소형', '중형', '대형']
+            && isText(d.driverName, 0, 20)
+            && isText(d.driverPhone, 0, 20) && d.driverPhone.matches('^[0-9-]*$')
+            && d.active is bool
+            && d.updatedAt == request.time;
+        }
+      }
+
+      // ── 배차 신청 ─────────────────────────────────
+      // 신청은 같은 일괄 쓰기에서 달력 요약 문서(calendar/{YYYY-MM})에도 함께 들어가야 한다.
+      // 승인·반려·변경요청은 5단계에서 연다.
+      match /bookings/{bid} {
+        allow read: if isMember(sid) || isSuperAdmin();
+        allow create: if isMember(sid) && validNewBooking(sid, bid);
+        allow update, delete: if false;
+      }
+
+      function validNewBooking(sid, bid) {
+        let d = request.resource.data;
+        let m = member(sid, me().memberId);
+        let cal = getAfter(doc('schools/' + sid + '/calendar/' + d.date[0:7])).data;
+        return d.keys().hasOnly(['date', 'start', 'end', 'area', 'seats', 'count', 'ownBus', 'destination', 'purpose', 'note',
+                                 'leader', 'staffCount', 'studentCount', 'total', 'uid', 'memberId', 'applicantName',
+                                 'positionId', 'status', 'createdAt', 'updatedAt'])
+          && d.uid == request.auth.uid
+          && d.memberId == me().memberId
+          && d.applicantName == m.name
+          && d.positionId == m.positionId
+          && d.status == 'pending'
+          && d.createdAt == request.time
+          && d.updatedAt == request.time
+          && isDate(d.date) && d.date >= todayKst()
+          && isTime(d.start) && isTime(d.end) && d.start < d.end
+          && d.area in ['관내', '관외']
+          && isInt(d.seats, 1, 90)
+          && isInt(d.count, 1, 10)
+          && d.ownBus is bool
+          && isText(d.destination, 1, 60)
+          && isText(d.purpose, 1, 100)
+          && isText(d.note, 0, 300)
+          && isText(d.leader, 1, 20)
+          && isInt(d.staffCount, 0, 999)
+          && isInt(d.studentCount, 0, 999)
+          && d.total == d.staffCount + d.studentCount
+          && d.total >= 1
+          // 달력 요약에 함께 들어갔는지
+          && bid in cal.get('b', {})
+          // 운전주무관 근무상황(종일)이 있는 날에는 본교차량을 신청할 수 없다 (외부 임차는 가능, 결정 7번)
+          && (d.ownBus == false || cal.get('off', {}).get(d.date[8:10], []).size() == 0);
+      }
+
+      // ── 달력 요약 (한 달에 문서 하나: 신청 요약 b, 근무상황 lv, 신청불가 날짜 off) ──
+      match /calendar/{ym} {
+        allow read: if isMember(sid) || isSuperAdmin();
+        allow create: if ym.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$') && (
+          addsOwnBooking(sid, ym, {}, request.resource.data.keys().hasOnly(['b', 'last', 'at']))
+          || (isManager(sid) && request.resource.data.keys().hasOnly(['lv', 'off', 'at']) && request.resource.data.at == request.time));
+        allow update: if addsOwnBooking(sid, ym, resource.data.get('b', {}), changedOnly(['b', 'last', 'at']))
+          || (isManager(sid) && changedOnly(['lv', 'off', 'at']) && request.resource.data.at == request.time);
+        allow delete: if false;
+      }
+
+      // 교직원이 자기 새 신청 한 건을 요약에 넣는다 (기존 항목은 못 건드림)
+      function addsOwnBooking(sid, ym, beforeB, keysOk) {
+        let after = request.resource.data;
+        let id = after.get('last', '');
+        return isMember(sid) && keysOk
+          && after.at == request.time
+          && id is string && id != ''
+          && !(id in beforeB)
+          && after.b.diff(beforeB).affectedKeys().hasOnly([id])
+          && summaryMatches(sid, ym, id, after.b[id]);
+      }
+
+      function summaryMatches(sid, ym, id, en) {
+        let bk = getAfter(doc('schools/' + sid + '/bookings/' + id)).data;
+        return bk.uid == request.auth.uid
+          && bk.date[0:7] == ym
+          && en.keys().hasOnly(['d', 's', 'e', 'area', 'seats', 'n', 'own', 'dest', 'pur', 'who', 'uid', 'total', 'st'])
+          && en.d == bk.date && en.s == bk.start && en.e == bk.end
+          && en.area == bk.area && en.seats == bk.seats && en.n == bk.count && en.own == bk.ownBus
+          && en.dest == bk.destination && en.pur == bk.purpose && en.who == bk.applicantName
+          && en.uid == bk.uid && en.total == bk.total && en.st == bk.status;
+      }
+
+      // ── 운전주무관 근무상황 (출장·연가 등) — 관리자·부관리자 ──
+      // 고칠 때는 지우고 다시 만든다. 달력 요약(lv, off)도 같은 일괄 쓰기에서 고친다.
+      match /leaves/{lid} {
+        allow read: if isMember(sid) || isSuperAdmin();
+        allow create: if isManager(sid)
+          && request.resource.data.keys().hasOnly(['busId', 'plate', 'driverName', 'from', 'to', 'allDay', 'start', 'end', 'type', 'memo', 'by', 'createdAt'])
+          && isText(request.resource.data.busId, 1, 40)
+          && isText(request.resource.data.plate, 0, 20)
+          && isText(request.resource.data.driverName, 0, 20)
+          && isDate(request.resource.data.from) && isDate(request.resource.data.to)
+          && request.resource.data.from <= request.resource.data.to
+          && request.resource.data.allDay is bool
+          && (request.resource.data.allDay
+              || (isTime(request.resource.data.start) && isTime(request.resource.data.end)
+                  && request.resource.data.start < request.resource.data.end))
+          && request.resource.data.type in ['출장', '연가', '병가', '공가', '기타']
+          && isText(request.resource.data.memo, 0, 100)
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if isManager(sid);
+      }
+
+      // ── 아이디 → 직원 (로그인 전에 한 건씩만 조회) ──
+      // { memberId: 직원번호 또는 null(삭제된 직원의 아이디), gen: 계정 번호 }
+      match /logins/{enc} {
+        allow get: if true;
+        allow list: if false;
+
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['memberId', 'gen'])
+          && request.resource.data.gen == 0
+          && getAfter(doc('schools/' + sid + '/members/' + request.resource.data.memberId)).data.uid == request.auth.uid
+          && getAfter(doc('schools/' + sid + '/members/' + request.resource.data.memberId)).data.loginEnc == enc
+          && !exists(doc('schools/' + sid + '/members/' + request.resource.data.memberId));
+
+        allow update: if
+          // 삭제된 직원의 아이디를 새 직원이 다시 사용
+          (signedIn()
+            && resource.data.memberId == null
+            && request.resource.data.keys().hasOnly(['memberId', 'gen'])
+            && request.resource.data.gen == resource.data.gen + 1
+            && getAfter(doc('schools/' + sid + '/members/' + request.resource.data.memberId)).data.uid == request.auth.uid
+            && getAfter(doc('schools/' + sid + '/members/' + request.resource.data.memberId)).data.loginEnc == enc
+            && !exists(doc('schools/' + sid + '/members/' + request.resource.data.memberId)))
+          // 비밀번호 초기화: 계정 번호 +1 (직원 문서 규칙이 초기화 코드를 검사)
+          || (signedIn()
+            && resource.data.memberId != null
+            && changedOnly(['gen'])
+            && request.resource.data.gen == resource.data.gen + 1
+            && getAfter(doc('schools/' + sid + '/members/' + resource.data.memberId)).data.uid == request.auth.uid
+            && getAfter(doc('schools/' + sid + '/members/' + resource.data.memberId)).data.lastReset is string)
+          // 관리자가 직원을 삭제하면 아이디를 풀어 둠
+          || (isManager(sid)
+            && resource.data.memberId != null
+            && changedOnly(['memberId'])
+            && request.resource.data.memberId == null
+            && getAfter(doc('schools/' + sid + '/members/' + resource.data.memberId)).data.status == 'removed');
+        allow delete: if false;
+      }
+
+      // ── 비밀번호 초기화 코드 (아무도 읽을 수 없음, 규칙만 대조) ──
+      match /resets/{mid} {
+        allow read: if false;
+        // 학교관리자는 교직원·부관리자에게, 부관리자는 일반 교직원에게만 발급
+        allow create, update: if exists(doc('schools/' + sid + '/members/' + mid))
+          && member(sid, mid).status == 'active'
+          && ((isSchoolAdmin(sid) && member(sid, mid).role in ['member', 'subadmin'])
+              || (isManager(sid) && member(sid, mid).role == 'member'))
+          && request.resource.data.keys().hasOnly(['code', 'expiresAt', 'by'])
+          && request.resource.data.code.matches('^[0-9]{6}$')
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt <= request.time + duration.value(25, 'h')
+          && request.resource.data.by == request.auth.uid;
+        allow delete: if isManager(sid)
+          || (signedIn()
+              && getAfter(doc('schools/' + sid + '/members/' + mid)).data.uid == request.auth.uid
+              && getAfter(doc('schools/' + sid + '/members/' + mid)).data.lastReset == resource.data.code);
+      }
+    }
+
+    // ── 그 밖의 모든 경로: 거부 ─────────────────────
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

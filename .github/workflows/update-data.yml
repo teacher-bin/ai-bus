@@ -1,0 +1,63 @@
+# 공휴일·학사일정·관내 학교 목록을 자동으로 새로 받아 data/ 폴더를 갱신한다.
+#  - 매일 05:00(한국시간): 공휴일(data/holidays.json) + 학사일정(data/schedules/*.json)
+#  - 매월 2일 03:00(한국시간): 관내 학교 목록(data/schools.json)
+# 저장소 Settings → Secrets and variables → Actions 에 넣은 키를 쓴다.
+#  - HOLIDAY_API_KEY: 공공데이터포털 특일 정보
+#  - NEIS_API_KEY: 나이스 교육정보 개방 포털
+# Actions 탭에서 [Run workflow]로 바로 실행할 수도 있다(이때는 셋 다 받는다).
+name: 공휴일·학사일정·학교 목록 갱신
+
+on:
+  schedule:
+    - cron: '0 20 * * *' # 매일 05:00 (한국시간)
+    - cron: '0 18 1 * *' # 매월 2일 03:00 (한국시간)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 학교 목록 받기
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 18 1 * *'
+        continue-on-error: true
+        env:
+          NEIS_API_KEY: ${{ secrets.NEIS_API_KEY }}
+        run: node scripts/fetch-schools.mjs
+
+      - name: 공휴일 받기
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 20 * * *'
+        continue-on-error: true
+        env:
+          HOLIDAY_API_KEY: ${{ secrets.HOLIDAY_API_KEY }}
+        run: node scripts/fetch-holidays.mjs
+
+      - name: 학사일정 받기
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 20 * * *'
+        continue-on-error: true
+        env:
+          NEIS_API_KEY: ${{ secrets.NEIS_API_KEY }}
+        run: node scripts/fetch-schedules.mjs
+
+      - name: 바뀐 내용 저장
+        run: |
+          git add -A data/
+          if git diff --cached --quiet; then
+            echo "변경 없음"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "공휴일·학사일정 자동 갱신 ($(TZ=Asia/Seoul date +%F))"
+          git push

@@ -1,0 +1,504 @@
+/* ─────────────────────────────────────────────
+   입력 화면 공통: 로그인·개설 신청·학교 링크
+   ───────────────────────────────────────────── */
+.form {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+}
+.form__row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 12px;
+}
+.field__hint {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.45;
+}
+.form__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: var(--r-md);
+  background: var(--st-rejected-soft);
+  color: var(--st-rejected);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.45;
+}
+.form__error[hidden] {
+  display: none;
+}
+.form__error svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin-top: 1px;
+}
+.select[size] {
+  height: auto;
+  padding: 6px;
+  min-height: 168px;
+}
+.select[size] option {
+  padding: 7px 10px;
+  border-radius: 8px;
+}
+.select[size] option:checked {
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  font-weight: 700;
+}
+.select[size] optgroup {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.field .input + .select {
+  margin-top: 6px;
+}
+
+/* 또는 구분선 */
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 22px 0 14px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--text-3);
+}
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+/* 둘 중 하나 고르기 탭 */
+.seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 4px;
+  border-radius: var(--r-md);
+  background: rgba(124, 58, 237, 0.08);
+}
+.seg__btn {
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out);
+}
+.seg__btn:hover {
+  color: var(--text);
+}
+.seg__btn.is-on {
+  background: #fff;
+  color: var(--primary-text);
+  box-shadow: 0 2px 8px rgba(76, 29, 149, 0.1);
+}
+
+.link-btn {
+  justify-self: center;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-3);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.link-btn:hover {
+  color: var(--primary-text);
+}
+.link-btn[hidden] {
+  display: none;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.5;
+  cursor: pointer;
+}
+.check input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin-top: 1px;
+  accent-color: var(--primary);
+}
+
+.stack {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+/* 상태 아이콘 (확인 메일, 대기, 경고) */
+.state-icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  margin-bottom: 16px;
+  border-radius: 18px;
+  background: var(--grad-primary);
+  color: #fff;
+  box-shadow: var(--shadow-primary);
+}
+.state-icon svg {
+  width: 30px;
+  height: 30px;
+}
+.state-icon--warn {
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  box-shadow: 0 10px 24px rgba(234, 88, 12, 0.28);
+}
+
+.notice-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 13px 15px;
+  border-radius: var(--r-md);
+  background: var(--primary-soft);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.notice-box svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin-top: 2px;
+  color: var(--primary-text);
+}
+.notice-box--warn {
+  background: var(--st-pending-soft);
+}
+.notice-box--warn svg {
+  color: var(--st-pending);
+}
+
+/* 학교 링크 화면 위쪽 작은 표시 */
+.login__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 7px 14px 7px 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-full);
+  background: rgba(255, 255, 255, 0.6);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--text-2);
+}
+.login__eyebrow svg {
+  width: 18px;
+  height: 18px;
+  color: var(--primary);
+}
+.login__title--sm {
+  font-size: clamp(32px, 2.6vw, 44px);
+}
+
+/* 켬/끔 스위치 */
+.switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  cursor: pointer;
+}
+.switch input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.switch__track {
+  position: relative;
+  width: 56px;
+  height: 32px;
+  border-radius: 999px;
+  background: rgba(118, 110, 142, 0.35);
+  transition: background-color var(--dur-2) var(--ease-out);
+}
+.switch__thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+  transition: transform var(--dur-2) var(--ease-spring);
+}
+.switch input:checked + .switch__track {
+  background: var(--grad-primary);
+}
+.switch input:checked + .switch__track .switch__thumb {
+  transform: translateX(24px);
+}
+.switch input:focus-visible + .switch__track {
+  box-shadow: 0 0 0 4px var(--primary-soft);
+}
+
+@media (max-width: 1023px) {
+  .form__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 휴대폰: 입력 카드가 첫 화면에 보이도록 소개를 줄인다 */
+@media (max-width: 767px) {
+  .login__steps,
+  .login__eyebrow {
+    display: none;
+  }
+  .brand--login {
+    margin-bottom: 18px;
+  }
+  .login__stage {
+    gap: 20px;
+  }
+  .login__lead {
+    margin-top: 10px;
+    font-size: var(--fs-sm);
+  }
+}
+
+/* ── 주무관 로그인 카드: '처음 가입' 때 높이 줄이기 ── */
+.form__pw {
+  display: grid;
+  gap: 14px;
+}
+.is-signup .form__pw {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.form > .field__hint {
+  margin-top: -6px;
+}
+.form > .field__hint[hidden] {
+  display: none;
+}
+/* 가입할 때는 교직원 안내·하단 문구를 숨겨 카드가 한 화면에 들어오게 */
+.is-signup .login__hint,
+.is-signup .login__foot {
+  display: none;
+}
+
+/* 노트북처럼 세로가 낮은 화면: 여백을 줄인다 */
+@media (min-width: 1024px) and (max-height: 900px) {
+  .login {
+    padding-block: 28px;
+  }
+  .login__card {
+    padding: 30px 32px 26px;
+  }
+  .login__card .btn--google {
+    margin-top: 22px;
+  }
+  .login__card .divider {
+    margin: 18px 0 10px;
+  }
+  .login__card .seg {
+    margin-top: 10px;
+  }
+  .login__card .form {
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .login__hint {
+    margin-top: 20px;
+  }
+  .login__foot {
+    margin-top: 16px;
+  }
+}
+
+@media (max-width: 767px) {
+  .is-signup .form__pw {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.form__row--even {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+@media (max-width: 767px) {
+  .form__row--even {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── 개설 신청: 학교 고르기 ───────────────────── */
+.school-pick {
+  display: grid;
+  gap: 8px;
+}
+.school-pick__empty {
+  padding: 14px;
+  border-radius: var(--r-md);
+  background: rgba(124, 58, 237, 0.06);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.school-list {
+  display: grid;
+  gap: 2px;
+  max-height: 232px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-md);
+  background: #fff;
+}
+.school-list__group {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  margin: 0 -6px;
+  padding: 8px 14px 4px;
+  background: #fff;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: var(--text-3);
+}
+.school-opt {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-2) var(--ease-out);
+}
+.school-opt b {
+  flex: none;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--text);
+}
+.school-opt small {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.school-opt:hover,
+.school-opt:focus-visible {
+  outline: none;
+  background: var(--primary-soft);
+}
+.school-opt:hover b,
+.school-opt:focus-visible b {
+  color: var(--primary-text);
+}
+.school-opt.is-off {
+  cursor: not-allowed;
+  align-items: center;
+}
+.school-opt.is-off b {
+  color: var(--text-3);
+  font-weight: 600;
+}
+
+/* 고른 학교: 한 칸으로 접혀 분명하게 보인다 */
+.school-picked {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 14px 14px 16px;
+  border: 2px solid var(--primary);
+  border-radius: var(--r-lg);
+  background: var(--primary-soft);
+  animation: picked-in var(--dur-3, 0.3s) var(--ease-out);
+}
+.school-picked__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--grad-primary);
+  color: #fff;
+  box-shadow: var(--shadow-primary);
+}
+.school-picked__icon svg {
+  width: 22px;
+  height: 22px;
+}
+.school-picked__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 1px;
+}
+.school-picked__text small {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--primary-text);
+}
+.school-picked__text b {
+  font-size: var(--fs-lg);
+  font-weight: 800;
+  color: var(--text);
+}
+.school-picked__text span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+.school-picked__again {
+  flex: none;
+}
+@media (min-width: 1024px) and (max-height: 900px) {
+  .school-list {
+    max-height: 176px;
+  }
+}
+@keyframes picked-in {
+  from { transform: scale(0.97); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@media (max-width: 767px) {
+  .school-picked {
+    flex-wrap: wrap;
+  }
+  .school-picked__again {
+    width: 100%;
+  }
+}

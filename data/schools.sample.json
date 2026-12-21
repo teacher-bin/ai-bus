@@ -1,0 +1,10 @@
+{
+  "updated": "2026-12-21",
+  "source": "에뮬레이터 시험용 가짜 목록 — 실제 학교가 아님 (실제 목록은 scripts/fetch-schools.mjs 로 data/schools.json 생성)",
+  "schools": [
+    { "code": "9990001", "name": "시험초등학교", "kind": "초등학교", "address": "시험용 주소 1", "tel": "" },
+    { "code": "9990002", "name": "예시초등학교", "kind": "초등학교", "address": "시험용 주소 2", "tel": "" },
+    { "code": "9990003", "name": "견본중학교", "kind": "중학교", "address": "시험용 주소 3", "tel": "" },
+    { "code": "9990004", "name": "연습고등학교", "kind": "고등학교", "address": "시험용 주소 4", "tel": "" }
+  ]
+}

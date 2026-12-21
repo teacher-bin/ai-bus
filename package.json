@@ -1,0 +1,20 @@
+{
+  "name": "hadong-bus",
+  "version": "0.1.0",
+  "private": true,
+  "description": "경상남도하동교육지원청 통학버스 배차정보시스템",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "test:rules": "node scripts/test-rules.mjs",
+    "deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes",
+    "emu": "node scripts/emu.mjs",
+    "fetch:schools": "node scripts/fetch-schools.mjs",
+    "fetch:holidays": "node scripts/fetch-holidays.mjs",
+    "fetch:schedules": "node scripts/fetch-schedules.mjs"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.5.1"
+  }
+}
