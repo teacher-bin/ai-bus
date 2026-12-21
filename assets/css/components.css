@@ -447,3 +447,5 @@
     border-bottom: 1px solid var(--line);
   }
 }
+.badge--cancelled { background: var(--st-done-soft); color: var(--text-3); }
+.badge--req { background: #e0f2fe; color: #0369a1; }

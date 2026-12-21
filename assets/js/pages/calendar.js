@@ -3,17 +3,16 @@
 import { icon } from '../ui/icons.js';
 import { esc } from '../ui/dom.js';
 import { toast } from '../ui/toast.js';
-import { openDialog } from '../ui/dialog.js';
-import { positionName } from '../data/positions.js';
 import { openBookingForm } from './booking-form.js';
+import { openBookingDetail } from './booking-actions.js';
 import {
-  watchMonth, getMonth, getBooking, loadHolidays, holidayOf, loadSchedule, leavesOn, isBlocked,
-  statusOf, STATUS_LABEL, iso, todayIso, parseIso, addMonths, ymOf,
+  watchMonth, getMonth, loadHolidays, holidayOf, loadSchedule, leavesOn, isBlocked,
+  statusOf, isLive, STATUS_LABEL, REQ_LABEL, iso, todayIso, parseIso, addMonths, ymOf,
 } from '../data/bookings.js';
 
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const md = (s) => { const d = parseIso(s); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${DOW[d.getDay()]}요일`; };
-const live = (en) => statusOf(en) !== 'rejected';
+const live = isLive;
 
 export async function renderCalendar(page, { session }) {
   const sid = session.school.id;
@@ -75,7 +74,7 @@ export async function renderCalendar(page, { session }) {
     const upcoming = entries([thisYm, nextYm]).filter((e) => e.d >= today && live(e))
       .sort((a, b) => (a.d + a.s).localeCompare(b.d + b.s));
     const next = upcoming.find((e) => e.d > today || e.e >= new Date().toTimeString().slice(0, 5));
-    const waiting = upcoming.filter((e) => e.st === 'pending');
+    const waiting = upcoming.filter((e) => e.st === 'pending' || (isManager && e.rq));
     const monthLive = entries([thisYm]).filter(live);
     const bars = [...history, monthLive.length];
     const prev = history[history.length - 1] ?? 0;
@@ -86,7 +85,7 @@ export async function renderCalendar(page, { session }) {
       <section class="bento">
         ${heroHtml(next)}
         <article class="card lift kpi">
-          <div class="kpi__head"><span class="kpi__icon kpi__icon--pending">${icon('clock')}</span>승인 대기
+          <div class="kpi__head"><span class="kpi__icon kpi__icon--pending">${icon('clock')}</span>${isManager ? '처리할 일' : '승인 대기'}
             ${isManager ? `<a class="kpi__go" href="#/admin/inbox">처리 ${icon('arrow')}</a>` : ''}</div>
           <div class="kpi__num"><span>${waiting.length}</span><small>건</small></div>
           <div class="kpi__note">${waiting.length ? (isManager ? '접수함에서 승인·반려해 주세요' : '관리자가 확인하고 있어요') : '기다리는 신청이 없어요'}</div>
@@ -152,7 +151,7 @@ export async function renderCalendar(page, { session }) {
           <div class="hero__tag">다음 운행 <span class="hero__dday">${dday === 0 ? '오늘' : `D-${dday}`}</span>${md(next.d)}</div>
           <h3 class="hero__title">${esc(next.pur)}</h3>
           <div class="hero__chips">
-            <span>${STATUS_LABEL[st]}</span><span>${esc(next.area)}</span>
+            <span>${STATUS_LABEL[st]}</span>${next.bus ? `<span>${esc(next.bus)}</span>` : ''}<span>${esc(next.area)}</span>
             <span>${next.seats}인승 ${next.n}대${next.own ? '' : ' · 임차'}</span><span>${next.total}명</span>
           </div>
         </div>
@@ -197,7 +196,7 @@ export async function renderCalendar(page, { session }) {
       if (blocked) inner += `<span class="cal__block">신청불가 · ${esc([...new Set(lv.filter((l) => l.allDay).map((l) => l.type))].join('·'))}</span>`;
       for (const l of lv.filter((x) => !x.allDay)) inner += `<span class="cal__lv">${esc(l.type)} ${l.s}~${l.e}</span>`;
       inner += (out ? [] : (byDay[s] || []).sort((a, b) => a.s.localeCompare(b.s)))
-        .map((e) => `<button type="button" class="ev ev--${statusOf(e)}" data-booking="${esc(e.id)}" title="${e.s}~${e.e} ${esc(e.dest)} · ${STATUS_LABEL[statusOf(e)]}"><time>${e.s}</time>${esc(e.pur)}</button>`)
+        .map((e) => `<button type="button" class="ev ev--${statusOf(e)}${e.rq ? ' ev--req' : ''}" data-booking="${esc(e.id)}" title="${e.s}~${e.e} ${esc(e.dest)} · ${STATUS_LABEL[statusOf(e)]}${e.bus ? ` · ${esc(e.bus)}` : ''}${e.rq ? ` · ${REQ_LABEL[e.rq]}중` : ''}"><time>${e.s}</time>${esc(e.pur)}</button>`)
         .join('');
       return `<div class="${cls.join(' ')}" role="gridcell" data-date="${s}" aria-label="${d.getMonth() + 1}월 ${d.getDate()}일">${inner}</div>`;
     }).join('');
@@ -233,7 +232,7 @@ export async function renderCalendar(page, { session }) {
           <button type="button" class="todo__item" data-booking="${esc(t.id)}">
             <div class="datechip"><small>${d.getMonth() + 1}월</small><b>${d.getDate()}</b></div>
             <div class="todo__text"><b>${esc(t.pur)}</b><span>${t.s} · ${esc(t.dest)} · ${esc(t.area)} · ${t.total}명${isManager ? ` · ${esc(t.who)}` : ''}</span></div>
-            <span class="badge badge--${statusOf(t)}">${STATUS_LABEL[statusOf(t)]}</span>
+            <span class="badge badge--${t.rq && isManager ? 'req' : statusOf(t)}">${t.rq && isManager ? REQ_LABEL[t.rq] : STATUS_LABEL[statusOf(t)]}</span>
           </button>`;
       }).join('')
       : `<div class="todo__empty">${icon('check')}<p>${isManager ? '처리할 신청이 없어요' : '다가오는 신청이 없어요'}</p></div>`;
@@ -274,28 +273,8 @@ export async function renderCalendar(page, { session }) {
     if (e.key === 'Enter' && e.target.matches('.hero[data-booking]')) showDetail(e.target.dataset.booking);
   };
 
-  async function showDetail(id) {
-    const en = entries([...months.keys()]).find((x) => x.id === id);
-    const bk = await getBooking(sid, id).catch(() => null);
-    if (!bk && !en) { toast('신청 정보를 불러오지 못했습니다.', { type: 'error' }); return; }
-    const st = statusOf(en || { st: bk.status, d: bk.date, e: bk.end });
-    const row = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
-    await openDialog({
-      title: bk ? bk.purpose : en.pur,
-      body: `
-        <p class="bdetail__status"><span class="badge badge--${st}">${STATUS_LABEL[st]}</span>${md(bk?.date || en.d)}</p>
-        <dl class="bdetail">
-          ${row('시간', `${bk?.start || en.s} ~ ${bk?.end || en.e}`)}
-          ${row('목적지', esc(bk?.destination || en.dest))}
-          ${row('구분', `${esc(bk?.area || en.area)} · ${(bk?.ownBus ?? en.own) ? '본교차량' : '외부 임차'}`)}
-          ${row('차량', `${bk?.seats || en.seats}인승 ${bk?.count || en.n}대`)}
-          ${bk ? row('인원', `교직원 ${bk.staffCount} · 학생 ${bk.studentCount} · <b>합계 ${bk.total}명</b>`) : row('인원', `${en.total}명`)}
-          ${bk ? row('인솔자', esc(bk.leader)) : ''}
-          ${row('신청자', `${esc(bk?.applicantName || en.who)}${bk ? ` <small>${esc(positionName(bk.positionId))}</small>` : ''}`)}
-          ${bk?.note ? row('기타', esc(bk.note)) : ''}
-        </dl>
-        ${st === 'pending' ? '<p class="field__hint">승인·반려와 수정·취소 요청은 다음 단계(접수함·내 신청)에서 연결됩니다.</p>' : ''}`,
-    });
+  function showDetail(id) {
+    openBookingDetail(session, id);
   }
 
   if (!pending) draw();

@@ -18,6 +18,8 @@ import { renderSuperApply } from './pages/super-apply.js';
 import { renderMembers } from './pages/members.js';
 import { renderBuses } from './pages/buses.js';
 import { renderCalendar } from './pages/calendar.js';
+import { renderInbox } from './pages/inbox.js';
+import { renderMy } from './pages/my.js';
 
 // 미리보기(?preview)에서는 예시 화면, 실제 로그인에서는 진짜 화면
 const live = (real, preview) => (page, ctx) => (isPreview ? preview(page, ctx) : real(page, ctx));
@@ -34,8 +36,8 @@ export const routes = [
     render: live(renderCalendar, renderCalendarPreview), tab: true,
     note: () => (isPreview ? '예시 데이터 미리보기' : ''),
   },
-  { path: '/my', section: 'use', who: 'member', icon: 'clipboard', label: '내 신청', short: '내 신청', title: '내 신청', render: renderMyPreview, tab: true, note: '5단계에서 연결' },
-  { path: '/admin/inbox', section: 'admin', who: 'manager', icon: 'inbox', label: '접수함', short: '접수함', title: '접수함', render: renderInboxPreview, tab: true, note: '5단계에서 연결 · 신청 승인·반려' },
+  { path: '/my', section: 'use', who: 'member', icon: 'clipboard', label: '내 신청', short: '내 신청', title: '내 신청', render: live(renderMy, renderMyPreview), tab: true, note: () => (isPreview ? '예시 데이터 미리보기' : '') },
+  { path: '/admin/inbox', section: 'admin', who: 'manager', icon: 'inbox', label: '접수함', short: '접수함', title: '접수함', render: live(renderInbox, renderInboxPreview), tab: true, note: () => (isPreview ? '예시 데이터 미리보기' : '') },
   { path: '/admin/share', section: 'admin', who: 'manager', icon: 'link', label: '공유하기', short: '공유', title: '우리 학교 공유하기', render: renderShare, tab: true, live: true },
   { path: '/admin/members', section: 'admin', who: 'manager', icon: 'users', label: '직원 관리', short: '직원', title: '직원 관리', render: live(renderMembers, renderMembersPreview) },
   { path: '/admin/buses', section: 'admin', who: 'manager', icon: 'bus', label: '버스·근무 관리', short: '버스', title: '버스·근무 관리', render: live(renderBuses, renderBusesPreview) },

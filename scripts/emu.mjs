@@ -100,7 +100,7 @@ async function seed() {
   const superUid = await account(SEED_SUPER.email, SEED_SUPER.password, SEED_SUPER.name, true);
   await put('config/superAdmins', { uids: [superUid] });
 
-  // 운영 중인 시험 학교 (링크 있음, 25인승 버스 1대)
+  // 운영 중인 시험 학교 (링크 있음, 25인승·45인승 버스 2대)
   const { id: sid, name, code } = SEED_SCHOOL;
   const adminUid = await account(SEED_ADMIN.email, SEED_ADMIN.password, SEED_ADMIN.name, true);
   await put(`schools/${sid}`, { name, status: 'active', adminUid, adminEmail: SEED_ADMIN.email, linkCode: code, createdAt: NOW });
@@ -111,6 +111,10 @@ async function seed() {
 
   await put(`schools/${sid}/buses/seed-bus`, {
     plate: '경남70자1234', model: '카운티', seats: 25, size: '중형', driverName: '정기사', driverPhone: '010-1234-5678',
+    active: true, createdAt: NOW, updatedAt: NOW,
+  });
+  await put(`schools/${sid}/buses/seed-bus-2`, {
+    plate: '경남70자5678', model: '유니버스', seats: 45, size: '대형', driverName: '한기사', driverPhone: '010-2222-3333',
     active: true, createdAt: NOW, updatedAt: NOW,
   });
 

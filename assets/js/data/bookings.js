@@ -1,14 +1,15 @@
 // 배차 신청·달력 요약·근무상황·공휴일·학사일정
 //
 // 달력 요약 문서 schools/{학교}/calendar/{YYYY-MM}
-//   b:   { 신청ID: { d, s, e, area, seats, n, own, dest, pur, who, uid, total, st } }
+//   b:   { 신청ID: { d, s, e, area, seats, n, own, dest, pur, who, uid, total, st, bus?, rq? } }
+//          bus: 배정 차량 번호, rq: 변경 요청 중('edit'|'cancel')
 //   lv:  { 근무상황ID: { from, to, allDay, s, e, type, plate, driver } }
 //   off: { 'DD': [근무상황ID, ...] }   ← 종일 근무상황이 있는 날 (본교차량 신청불가)
 // 달력 한 달을 열 때 이 문서 하나만 읽는다(무료 사용량 절약). 신청·근무상황을 쓸 때 같은 일괄 쓰기로 함께 고친다.
 import { db } from '../firebase.js';
 import {
-  doc, getDoc, getDocs, collection, query, where, onSnapshot, writeBatch, serverTimestamp,
-  arrayUnion, arrayRemove, deleteField,
+  doc, getDoc, getDocs, collection, query, where, orderBy, onSnapshot, writeBatch, serverTimestamp,
+  arrayUnion, arrayRemove, deleteField, limit,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 
 // ── 날짜 도우미 (모두 내 컴퓨터 시간 = 한국 시간 기준) ──
@@ -33,7 +34,10 @@ export function daysBetween(from, to) {
 const nowHm = () => { const n = new Date(); return `${pad(n.getHours())}:${pad(n.getMinutes())}`; };
 
 // 상태: 접수완료이면서 운행일이 지나면 운행완료(자동)
-export const STATUS_LABEL = { pending: '승인대기', approved: '접수완료', done: '운행완료', rejected: '반려' };
+export const STATUS_LABEL = { pending: '승인대기', approved: '접수완료', done: '운행완료', rejected: '반려', cancelled: '취소' };
+export const REQ_LABEL = { edit: '수정 요청', cancel: '취소 요청' };
+// 달력·건수에 넣는 신청 (반려·취소는 빼고 본인·관리자 목록에서만 보인다)
+export const isLive = (en) => en.st !== 'rejected' && en.st !== 'cancelled';
 export function statusOf(en, today = todayIso()) {
   if (en.st === 'approved' && (en.d < today || (en.d === today && en.e < nowHm()))) return 'done';
   return en.st;
@@ -64,6 +68,106 @@ export function isBlocked(month, date) {
 }
 
 // ── 배차 신청 ──────────────────────────────────────
+// 신청 내용 칸 (수정·수정 요청에 쓴다)
+export const EDIT_KEYS = ['date', 'start', 'end', 'area', 'seats', 'count', 'ownBus', 'destination', 'purpose', 'note',
+  'leader', 'staffCount', 'studentCount', 'total'];
+
+export function fieldsOf(f) {
+  return {
+    date: f.date, start: f.start, end: f.end, area: f.area, seats: f.seats, count: f.count, ownBus: f.ownBus,
+    destination: f.destination.trim(), purpose: f.purpose.trim(), note: (f.note || '').trim(), leader: f.leader.trim(),
+    staffCount: f.staffCount, studentCount: f.studentCount, total: f.staffCount + f.studentCount,
+  };
+}
+
+// 신청 문서 → 달력 요약 항목
+export function entryOf(bk) {
+  const en = {
+    d: bk.date, s: bk.start, e: bk.end, area: bk.area, seats: bk.seats, n: bk.count, own: bk.ownBus,
+    dest: bk.destination, pur: bk.purpose, who: bk.applicantName, uid: bk.uid, total: bk.total, st: bk.status,
+  };
+  if (bk.busText) en.bus = bk.busText;
+  if (bk.req) en.rq = bk.req.type;
+  return en;
+}
+
+// 신청 한 건을 고치고 달력 요약도 같은 일괄 쓰기로 맞춘다.
+//  patch: 바꿀 칸(null 이면 비움). 운행일이 다른 달로 바뀌면 옛 달 요약에서 항목을 뺀다.
+async function saveBooking(sid, bk, patch) {
+  const next = { ...bk, ...patch };
+  for (const [k, v] of Object.entries(patch)) if (v === null) delete next[k];
+  const ref = doc(db, 'schools', sid, 'bookings', bk.id);
+  const b = writeBatch(db);
+  b.update(ref, { ...patch, updatedAt: serverTimestamp() });
+  const ym = ymOf(next.date);
+  b.set(calRef(sid, ym), { b: { [bk.id]: entryOf(next) }, last: bk.id, at: serverTimestamp() },
+    { mergeFields: [`b.${bk.id}`, 'last', 'at'] });
+  if (ymOf(bk.date) !== ym) {
+    b.update(calRef(sid, ymOf(bk.date)), { [`b.${bk.id}`]: deleteField(), last: bk.id, at: serverTimestamp() });
+  }
+  await b.commit();
+}
+
+const handled = (session) => ({ handledBy: session.user.uid, handledAt: serverTimestamp() });
+
+// ── 신청자 ──
+export const editOwnPending = (session, bk, f) => saveBooking(session.school.id, bk, fieldsOf(f));
+export const withdrawOwn = (session, bk) => saveBooking(session.school.id, bk, { status: 'cancelled' });
+export function requestEdit(session, bk, f, reason = '') {
+  return saveBooking(session.school.id, bk, { req: { type: 'edit', data: fieldsOf(f), reason: reason.trim(), at: serverTimestamp() } });
+}
+export function requestCancel(session, bk, reason = '') {
+  return saveBooking(session.school.id, bk, { req: { type: 'cancel', reason: reason.trim(), at: serverTimestamp() } });
+}
+export const withdrawRequest = (session, bk) => saveBooking(session.school.id, bk, { req: null });
+
+// ── 관리자·부관리자 ──
+// assign: { busIds: [], busText: '경남70자1234, …', hireMemo: '' }
+const assignPatch = (a = {}) => ({ busIds: a.busIds || [], busText: a.busText || '', hireMemo: (a.hireMemo || '').trim() });
+export function approveBooking(session, bk, assign) {
+  return saveBooking(session.school.id, bk, { status: 'approved', ...assignPatch(assign), ...handled(session) });
+}
+export function rejectBooking(session, bk, reason) {
+  return saveBooking(session.school.id, bk, { status: 'rejected', reason: reason.trim(), ...handled(session) });
+}
+export function cancelBooking(session, bk, reason) {
+  return saveBooking(session.school.id, bk, { status: 'cancelled', reason: reason.trim(), req: null, ...handled(session) });
+}
+export function reassignBooking(session, bk, assign) {
+  return saveBooking(session.school.id, bk, { ...assignPatch(assign), ...handled(session) });
+}
+export function applyEditRequest(session, bk, assign) {
+  return saveBooking(session.school.id, bk, { ...bk.req.data, req: null, ...assignPatch(assign), ...handled(session) });
+}
+export function declineRequest(session, bk, note) {
+  return saveBooking(session.school.id, bk, { req: null, reqNote: note.trim(), ...handled(session) });
+}
+
+// ── 목록 ──
+const bookingsCol = (sid) => collection(db, 'schools', sid, 'bookings');
+const withId = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+// 내 신청 (실시간)
+export function watchMine(sid, uid, cb, onError) {
+  return onSnapshot(query(bookingsCol(sid), where('uid', '==', uid)), (s) => cb(withId(s)), onError);
+}
+
+// 접수함: 승인대기, 변경 요청 (실시간)
+export function watchInbox(sid, cb, onError) {
+  const state = { pending: null, req: null };
+  const emit = () => { if (state.pending && state.req) cb({ pending: state.pending, req: state.req }); };
+  const offs = [
+    onSnapshot(query(bookingsCol(sid), where('status', '==', 'pending')), (s) => { state.pending = withId(s); emit(); }, onError),
+    onSnapshot(query(bookingsCol(sid), where('req', '!=', null)), (s) => { state.req = withId(s); emit(); }, onError),
+  ];
+  return () => offs.forEach((off) => off());
+}
+
+// 최근 처리한 신청
+export async function listHandled(sid, n = 40) {
+  return withId(await getDocs(query(bookingsCol(sid), orderBy('handledAt', 'desc'), limit(n))));
+}
+
 export async function createBooking(session, f) {
   const sid = session.school.id;
   const ref = doc(collection(db, 'schools', sid, 'bookings'));

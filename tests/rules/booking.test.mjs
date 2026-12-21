@@ -126,7 +126,7 @@ describe('배차 신청', () => {
     await assertFails(updateDoc(doc(db, `schools/S1/calendar/${YM}`), { off: { [DD]: ['x'] }, at: serverTimestamp() }));
   });
 
-  test('신청은 아직 고치거나 지울 수 없다(5단계 승인제)', async () => {
+  test('달력 요약을 함께 고치지 않으면 신청을 고칠 수 없고, 지울 수는 없다', async () => {
     await apply(kim(), 'bk-1');
     await assertFails(updateDoc(doc(kim(), 'schools/S1/bookings/bk-1'), { destination: '바꿈' }));
     await assertFails(deleteDoc(doc(kim(), 'schools/S1/bookings/bk-1')));

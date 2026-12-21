@@ -25,9 +25,16 @@ export function todayLabel(date = new Date()) {
 
 // View Transitions API가 있으면 부드럽게, 없으면 바로 바꾼다.
 export function transition(update) {
-  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (!document.startViewTransition || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) {
     update();
     return;
   }
-  document.startViewTransition(update);
+  // 전환 효과가 중간에 취소돼도 화면은 반드시 바뀌도록 한 번만 실행되게 묶는다
+  let done = false;
+  const run = () => { if (!done) { done = true; update(); } };
+  const t = document.startViewTransition(run);
+  t.ready.catch(() => {});
+  t.finished.catch(() => {});
+  t.updateCallbackDone.catch(() => {}).finally(run);
+  setTimeout(run, 400);
 }

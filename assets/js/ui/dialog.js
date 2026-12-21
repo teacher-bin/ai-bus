@@ -22,6 +22,15 @@ export function openDialog({ title, body = '', actions = [{ label: '닫기', val
     document.body.append(d);
     const form = d.querySelector('form');
     let result = null;
+    // 닫을 때 바로 지운다 ('close' 이벤트가 늦거나 안 오는 브라우저가 있어 직접 정리)
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      if (d.open) d.close();
+      d.remove();
+      resolve(result);
+    };
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -30,7 +39,7 @@ export function openDialog({ title, body = '', actions = [{ label: '닫기', val
       if (!a) return;
       if (a.close || !onAction) {
         result = a.value ?? null;
-        d.close();
+        finish();
         return;
       }
       const btn = e.submitter || form.querySelector(`[value="${i}"]`);
@@ -41,23 +50,22 @@ export function openDialog({ title, body = '', actions = [{ label: '닫기', val
       let ok = false;
       try {
         ok = (await onAction(a.value, form)) !== false;
-      } catch {
+      } catch (err) {
+        console.error(err);
         ok = false;
       }
       form.querySelectorAll('button').forEach((b) => { b.disabled = false; });
       if (span) span.textContent = label;
       if (ok) {
         result = a.value ?? null;
-        d.close();
+        finish();
       }
     });
 
     // 창 바깥(어두운 부분)을 누르면 닫기
-    d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
-    d.addEventListener('close', () => {
-      d.remove();
-      resolve(result);
-    });
+    d.addEventListener('click', (e) => { if (e.target === d) finish(); });
+    d.addEventListener('cancel', (e) => { e.preventDefault(); finish(); }); // Esc
+    d.addEventListener('close', finish);
 
     onOpen?.(d, form);
     d.showModal();

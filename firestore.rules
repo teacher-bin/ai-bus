@@ -296,12 +296,48 @@ service cloud.firestore {
       }
 
       // ── 배차 신청 ─────────────────────────────────
-      // 신청은 같은 일괄 쓰기에서 달력 요약 문서(calendar/{YYYY-MM})에도 함께 들어가야 한다.
-      // 승인·반려·변경요청은 5단계에서 연다.
+      // 신청 문서를 고칠 때는 같은 일괄 쓰기에서 달력 요약(calendar/{YYYY-MM})의 항목도 함께 고쳐야 한다(calSynced).
+      //  상태: pending(승인대기) → approved(접수완료) / rejected(반려), pending·approved → cancelled(취소)
+      //  - 신청자: 승인대기일 때 직접 수정·철회, 접수완료 뒤에는 수정·취소 "요청"(req)만
+      //  - 관리자·부관리자: 승인(차량 배정)·반려·운행 취소, 요청 반영·거절
       match /bookings/{bid} {
         allow read: if isMember(sid) || isSuperAdmin();
         allow create: if isMember(sid) && validNewBooking(sid, bid);
-        allow update, delete: if false;
+        allow update: if isMember(sid)
+          && request.resource.data.updatedAt == request.time
+          && validExtras(request.resource.data)
+          && calSynced(sid, bid, request.resource.data)
+          && (ownPendingEdit(sid) || ownWithdraw() || ownRequest() || managerAction(sid));
+        allow delete: if false;
+      }
+
+      function editKeys() {
+        return ['date', 'start', 'end', 'area', 'seats', 'count', 'ownBus', 'destination', 'purpose', 'note',
+                'leader', 'staffCount', 'studentCount', 'total'];
+      }
+
+      // 신청 내용 검사 (새 신청, 직접 수정, 수정 요청에 함께 쓴다)
+      function validFields(d) {
+        return isDate(d.date) && d.date >= todayKst()
+          && isTime(d.start) && isTime(d.end) && d.start < d.end
+          && d.area in ['관내', '관외']
+          && isInt(d.seats, 1, 90)
+          && isInt(d.count, 1, 10)
+          && d.ownBus is bool
+          && isText(d.destination, 1, 60)
+          && isText(d.purpose, 1, 100)
+          && isText(d.note, 0, 300)
+          && isText(d.leader, 1, 20)
+          && isInt(d.staffCount, 0, 999)
+          && isInt(d.studentCount, 0, 999)
+          && d.total == d.staffCount + d.studentCount
+          && d.total >= 1;
+      }
+
+      // 운전주무관 근무상황(종일)이 있는 날에는 본교차량을 신청할 수 없다 (외부 임차는 가능, 결정 7번)
+      function notBlocked(sid, d) {
+        return d.ownBus == false
+          || getAfter(doc('schools/' + sid + '/calendar/' + d.date[0:7])).data.get('off', {}).get(d.date[8:10], []).size() == 0;
       }
 
       function validNewBooking(sid, bid) {
@@ -318,58 +354,158 @@ service cloud.firestore {
           && d.status == 'pending'
           && d.createdAt == request.time
           && d.updatedAt == request.time
-          && isDate(d.date) && d.date >= todayKst()
-          && isTime(d.start) && isTime(d.end) && d.start < d.end
-          && d.area in ['관내', '관외']
-          && isInt(d.seats, 1, 90)
-          && isInt(d.count, 1, 10)
-          && d.ownBus is bool
-          && isText(d.destination, 1, 60)
-          && isText(d.purpose, 1, 100)
-          && isText(d.note, 0, 300)
-          && isText(d.leader, 1, 20)
-          && isInt(d.staffCount, 0, 999)
-          && isInt(d.studentCount, 0, 999)
-          && d.total == d.staffCount + d.studentCount
-          && d.total >= 1
-          // 달력 요약에 함께 들어갔는지
+          && validFields(d)
           && bid in cal.get('b', {})
-          // 운전주무관 근무상황(종일)이 있는 날에는 본교차량을 신청할 수 없다 (외부 임차는 가능, 결정 7번)
-          && (d.ownBus == false || cal.get('off', {}).get(d.date[8:10], []).size() == 0);
+          && notBlocked(sid, d);
+      }
+
+      function reqType(d) {
+        return d.get('req', null) == null ? '' : d.req.type;
+      }
+
+      // 처리할 때 붙는 칸들
+      function validExtras(d) {
+        return d.get('busIds', []) is list && d.get('busIds', []).size() <= 10
+          && isText(d.get('busText', ''), 0, 200)
+          && isText(d.get('hireMemo', ''), 0, 60)
+          && isText(d.get('reason', ''), 0, 200)
+          && isText(d.get('reqNote', ''), 0, 200);
+      }
+
+      // 달력 요약의 항목이 신청 문서(쓴 뒤)와 같은지
+      function calSynced(sid, bid, d) {
+        let en = getAfter(doc('schools/' + sid + '/calendar/' + d.date[0:7])).data.get('b', {}).get(bid, null);
+        return en != null
+          && en.st == d.status && en.d == d.date && en.s == d.start && en.e == d.end
+          && en.get('rq', '') == reqType(d)
+          && en.get('bus', '') == d.get('busText', '');
+      }
+
+      function isOwner() {
+        return resource.data.uid == request.auth.uid;
+      }
+
+      // 신청자: 승인대기일 때 직접 수정
+      function ownPendingEdit(sid) {
+        let d = request.resource.data;
+        return isOwner()
+          && resource.data.status == 'pending' && d.status == 'pending'
+          && changedOnly(['date', 'start', 'end', 'area', 'seats', 'count', 'ownBus', 'destination', 'purpose', 'note',
+                          'leader', 'staffCount', 'studentCount', 'total', 'updatedAt'])
+          && validFields(d)
+          && notBlocked(sid, d);
+      }
+
+      // 신청자: 승인대기일 때 철회
+      function ownWithdraw() {
+        return isOwner()
+          && resource.data.status == 'pending' && request.resource.data.status == 'cancelled'
+          && changedOnly(['status', 'updatedAt']);
+      }
+
+      // 신청자: 접수완료(운행 전)일 때 수정·취소 요청, 또는 요청 거두기
+      function ownRequest() {
+        let d = request.resource.data;
+        return isOwner()
+          && resource.data.status == 'approved' && d.status == 'approved'
+          && resource.data.date >= todayKst()
+          && changedOnly(['req', 'updatedAt'])
+          && (d.get('req', null) == null || validReq(d.req));
+      }
+
+      function validReq(r) {
+        return r is map
+          && r.keys().hasOnly(['type', 'data', 'reason', 'at'])
+          && r.at == request.time
+          && isText(r.reason, 0, 200)
+          && ((r.type == 'cancel' && !('data' in r))
+              || (r.type == 'edit' && r.data is map
+                  && r.data.keys().hasOnly(editKeys()) && r.data.keys().hasAll(editKeys())
+                  && validFields(r.data)));
+      }
+
+      function sameAsReq(d, r) {
+        return d.date == r.date && d.start == r.start && d.end == r.end && d.area == r.area
+          && d.seats == r.seats && d.count == r.count && d.ownBus == r.ownBus
+          && d.destination == r.destination && d.purpose == r.purpose && d.note == r.note
+          && d.leader == r.leader && d.staffCount == r.staffCount && d.studentCount == r.studentCount
+          && d.total == r.total;
+      }
+
+      // 관리자·부관리자
+      function managerAction(sid) {
+        let d = request.resource.data;
+        let was = resource.data.status;
+        return isManager(sid)
+          && d.handledBy == request.auth.uid
+          && d.handledAt == request.time
+          && (
+            // 승인(차량 배정) 또는 반려(사유 필수)
+            (was == 'pending'
+              && changedOnly(['status', 'busIds', 'busText', 'hireMemo', 'reason', 'handledBy', 'handledAt', 'updatedAt'])
+              && (d.status == 'approved' || (d.status == 'rejected' && isText(d.reason, 1, 200))))
+            // 운행 취소(사유 필수) — 취소 요청 반영도 여기
+            || (was == 'approved' && d.status == 'cancelled'
+              && reqType(d) == ''
+              && isText(d.reason, 1, 200)
+              && changedOnly(['status', 'reason', 'req', 'reqNote', 'handledBy', 'handledAt', 'updatedAt']))
+            // 배정 차량 바꾸기
+            || (was == 'approved' && d.status == 'approved'
+              && changedOnly(['busIds', 'busText', 'hireMemo', 'handledBy', 'handledAt', 'updatedAt']))
+            // 수정 요청 반영: 요청한 내용 그대로만
+            || (was == 'approved' && d.status == 'approved'
+              && reqType(resource.data) == 'edit' && reqType(d) == ''
+              && sameAsReq(d, resource.data.req.data)
+              && changedOnly(['date', 'start', 'end', 'area', 'seats', 'count', 'ownBus', 'destination', 'purpose', 'note',
+                              'leader', 'staffCount', 'studentCount', 'total',
+                              'req', 'reqNote', 'busIds', 'busText', 'hireMemo', 'handledBy', 'handledAt', 'updatedAt']))
+            // 요청 거절(이유 필수)
+            || (was == 'approved' && d.status == 'approved'
+              && reqType(resource.data) != '' && reqType(d) == ''
+              && isText(d.reqNote, 1, 200)
+              && changedOnly(['req', 'reqNote', 'handledBy', 'handledAt', 'updatedAt']))
+          );
       }
 
       // ── 달력 요약 (한 달에 문서 하나: 신청 요약 b, 근무상황 lv, 신청불가 날짜 off) ──
       match /calendar/{ym} {
         allow read: if isMember(sid) || isSuperAdmin();
         allow create: if ym.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$') && (
-          addsOwnBooking(sid, ym, {}, request.resource.data.keys().hasOnly(['b', 'last', 'at']))
+          mirrorsBooking(sid, ym, {}, request.resource.data.keys().hasOnly(['b', 'last', 'at']))
           || (isManager(sid) && request.resource.data.keys().hasOnly(['lv', 'off', 'at']) && request.resource.data.at == request.time));
-        allow update: if addsOwnBooking(sid, ym, resource.data.get('b', {}), changedOnly(['b', 'last', 'at']))
+        allow update: if mirrorsBooking(sid, ym, resource.data.get('b', {}), changedOnly(['b', 'last', 'at']))
           || (isManager(sid) && changedOnly(['lv', 'off', 'at']) && request.resource.data.at == request.time);
         allow delete: if false;
       }
 
-      // 교직원이 자기 새 신청 한 건을 요약에 넣는다 (기존 항목은 못 건드림)
-      function addsOwnBooking(sid, ym, beforeB, keysOk) {
+      // 신청 한 건(last)의 요약 항목만 바꾼다. 바뀐 항목은 신청 문서(쓴 뒤)와 똑같아야 하고,
+      // 항목을 빼는 것은 그 신청의 운행일이 다른 달로 옮겨 갔을 때만 된다.
+      // (신청 문서를 바꿀 권한은 신청 규칙이 따로 검사한다)
+      function mirrorsBooking(sid, ym, beforeB, keysOk) {
         let after = request.resource.data;
         let id = after.get('last', '');
+        let b = after.get('b', {});
         return isMember(sid) && keysOk
           && after.at == request.time
           && id is string && id != ''
-          && !(id in beforeB)
-          && after.b.diff(beforeB).affectedKeys().hasOnly([id])
-          && summaryMatches(sid, ym, id, after.b[id]);
+          && b.diff(beforeB).affectedKeys().hasOnly([id])
+          && (id in b ? entryMatches(sid, ym, id, b[id]) : movedAway(sid, ym, id));
       }
 
-      function summaryMatches(sid, ym, id, en) {
+      function entryMatches(sid, ym, id, en) {
         let bk = getAfter(doc('schools/' + sid + '/bookings/' + id)).data;
-        return bk.uid == request.auth.uid
-          && bk.date[0:7] == ym
-          && en.keys().hasOnly(['d', 's', 'e', 'area', 'seats', 'n', 'own', 'dest', 'pur', 'who', 'uid', 'total', 'st'])
+        return bk.date[0:7] == ym
+          && en.keys().hasOnly(['d', 's', 'e', 'area', 'seats', 'n', 'own', 'dest', 'pur', 'who', 'uid', 'total', 'st', 'bus', 'rq'])
           && en.d == bk.date && en.s == bk.start && en.e == bk.end
           && en.area == bk.area && en.seats == bk.seats && en.n == bk.count && en.own == bk.ownBus
           && en.dest == bk.destination && en.pur == bk.purpose && en.who == bk.applicantName
-          && en.uid == bk.uid && en.total == bk.total && en.st == bk.status;
+          && en.uid == bk.uid && en.total == bk.total && en.st == bk.status
+          && en.get('bus', '') == bk.get('busText', '')
+          && en.get('rq', '') == reqType(bk);
+      }
+
+      function movedAway(sid, ym, id) {
+        return getAfter(doc('schools/' + sid + '/bookings/' + id)).data.date[0:7] != ym;
       }
 
       // ── 운전주무관 근무상황 (출장·연가 등) — 관리자·부관리자 ──
