@@ -11,8 +11,10 @@ import { renderVerifyEmail, renderApply, renderPending, renderBlocked } from './
 import { renderShell } from './shell.js';
 import { transition } from './ui/dom.js';
 import { toast } from './ui/toast.js';
+import { bindPrivacyLinks } from './pages/privacy.js';
 
 const root = document.getElementById('app');
+bindPrivacyLinks(document); // 어느 화면에서든 [개인정보 처리방침] 버튼
 let user = null;
 let session = null;
 let screen = null; // 지금 그려진 화면의 이름 (같은 화면을 다시 그리지 않기 위해)

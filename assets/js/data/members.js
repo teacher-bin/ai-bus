@@ -1,7 +1,7 @@
 // 직원 관리 (학교관리자·부관리자): 목록, 비밀번호 초기화 코드, 삭제, 부관리자 지정
 import { db } from '../firebase.js';
 import {
-  doc, getDocs, collection, query, where, writeBatch, Timestamp,
+  doc, getDocs, collection, query, where, writeBatch, Timestamp, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { newResetCode } from './staff-id.js';
 import { addLog } from './logs.js';
@@ -49,7 +49,7 @@ export async function issueResetCode(sid, m, byUid) {
 // 삭제: 직원을 'removed' 로 바꾸고, 그 아이디는 다른 사람이 다시 쓸 수 있게 풀어 둔다
 export async function removeMember(sid, m) {
   const b = writeBatch(db);
-  b.update(doc(db, 'schools', sid, 'members', m.id), { status: 'removed' });
+  b.update(doc(db, 'schools', sid, 'members', m.id), { status: 'removed', removedAt: serverTimestamp() }); // removedAt: 보유 기간 계산용
   if (m.loginEnc) b.update(doc(db, 'schools', sid, 'logins', m.loginEnc), { memberId: null });
   b.delete(doc(db, 'schools', sid, 'resets', m.id));
   addLog(b, 'member.remove', memberTarget(m));

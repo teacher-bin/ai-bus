@@ -355,8 +355,10 @@ service cloud.firestore {
               && isText(request.resource.data.positionId, 1, 30))
           // 직원 삭제(되돌리기): 학교관리자는 교직원·부관리자, 부관리자는 일반 교직원만
           //  (학교관리자 문서는 누구도 삭제할 수 없음 — 권한 인계로만 바뀜)
-          || (changedOnly(['status'])
+          || (changedOnly(['status', 'removedAt'])
               && request.resource.data.status in ['active', 'removed']
+              && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['removedAt'])
+                  || request.resource.data.removedAt == request.time)
               && ((isSchoolAdmin(sid) && resource.data.role in ['member', 'subadmin'])
                   || (isManager(sid) && resource.data.role == 'member')))
           // 학교관리자: 부관리자 지정·해제 (등록된 직원만)
@@ -388,7 +390,9 @@ service cloud.firestore {
                    resource.data.loginEnc,
                    getAfter(doc('schools/' + sid + '/logins/' + resource.data.loginEnc)).data.gen,
                    linkCodeOf(sid)));
-        allow delete: if false;
+        // 오래된 자료 정리: 학교에서 빠진 지 3년이 지난 직원 (결정 40)
+        allow delete: if isSuperAdmin() && resource.data.status == 'removed'
+          && resource.data.get('removedAt', request.time) < request.time - duration.value(1090, 'd');
       }
 
       // ── 버스 (지우지 않고 '사용 안 함'으로 바꾼다: 지난 배차 기록이 버스를 가리키므로) ──
@@ -426,7 +430,8 @@ service cloud.firestore {
           && validExtras(request.resource.data)
           && calSynced(sid, bid, request.resource.data)
           && (ownPendingEdit(sid) || ownWithdraw() || ownRequest() || managerAction(sid));
-        allow delete: if false;
+        // 오래된 자료 정리 (지난 운행만)
+        allow delete: if isSuperAdmin() && resource.data.date < todayKst();
       }
 
       function editKeys() {
@@ -596,7 +601,7 @@ service cloud.firestore {
           || (isManager(sid) && request.resource.data.keys().hasOnly(['lv', 'off', 'ev', 'hx', 'at']) && request.resource.data.at == request.time));
         allow update: if mirrorsBooking(sid, ym, resource.data.get('b', {}), changedOnly(['b', 'last', 'at']))
           || (isManager(sid) && changedOnly(['lv', 'off', 'ev', 'hx', 'at']) && request.resource.data.at == request.time);
-        allow delete: if false;
+        allow delete: if isSuperAdmin() && ym < todayKst()[0:7];
       }
 
       // 신청 한 건(last)의 요약 항목만 바꾼다. 바뀐 항목은 신청 문서(쓴 뒤)와 똑같아야 하고,
@@ -642,7 +647,8 @@ service cloud.firestore {
           && request.resource.data.act.matches('^(booking|member|school|bus|leave|event|handover)[.][A-Za-z]{2,20}$')
           && isText(request.resource.data.target, 0, 80)
           && isText(request.resource.data.detail, 0, 300);
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isSuperAdmin() && resource.data.at < request.time - duration.value(1090, 'd');
       }
 
       // ── 알림 (8단계, 결정 38) ─────────────────────
@@ -654,7 +660,8 @@ service cloud.firestore {
         allow read: if (resource.data.to == 'managers' && isManager(sid))
           || (isMember(sid) && resource.data.to == me().memberId);
         allow create: if validNotice(sid);
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isSuperAdmin() && resource.data.at < request.time - duration.value(1090, 'd');
       }
 
       function validNotice(sid) {

@@ -157,7 +157,7 @@ function openPanel(st) {
   place(st);
   st.panel.hidden = false;
   st.scrim.hidden = false;
-  requestAnimationFrame(() => st.panel.classList.add('is-open'));
+  requestAnimationFrame(() => { st.panel.classList.add('is-open'); st.panel.querySelector('[data-close]')?.focus(); });
   st.btn.setAttribute('aria-expanded', 'true');
   loadTodo(st);
   if (isPreview) st.previewUnread = 0;
@@ -171,6 +171,7 @@ function closePanel(st) {
   st.panel.hidden = true;
   st.scrim.hidden = true;
   st.btn.setAttribute('aria-expanded', 'false');
+  if (st.panel.contains(document.activeElement)) st.btn.focus(); // 키보드로 연 경우 종으로 돌아간다
 }
 
 // PC: 종 바로 아래 오른쪽 맞춤 / 휴대폰: CSS 가 아래쪽 시트로 둔다

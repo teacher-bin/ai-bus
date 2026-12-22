@@ -10,6 +10,7 @@ import { loadDirectory, openedSchoolIds, applyForSchool, cancelApplication } fro
 import { positionOptions } from '../data/positions.js';
 import { lastLink } from '../data/staff.js';
 import { appUrl } from '../firebase.js';
+import { consentHtml } from './privacy.js';
 import { gate, showError, busy, field } from './gate.js';
 
 const logoutBtn = `<button type="button" class="link-btn" data-action="logout">다른 계정으로 로그인</button>`;
@@ -85,9 +86,10 @@ export async function renderApply(root, session, reload) {
             <select class="select" name="position">${positionOptions('officer')}</select>
           </label>
         </div>
+        ${consentHtml('officer')}
         <label class="check">
           <input type="checkbox" name="consent">
-          <span>개인정보(이름·직위·이메일)를 학교 버스 관리 목적으로 수집·이용하는 데 동의합니다. 저장 위치: Firebase(서울), 관리자: 하동교육지원청 최고관리자</span>
+          <span>위와 같이 개인정보를 수집·이용하는 데 동의합니다. (필수)</span>
         </label>
         <button type="submit" class="btn btn--primary btn--lg btn--block"><span>개설 신청</span></button>
         <p class="field__hint">버스·운전자 정보는 개설 뒤 [버스·근무 관리]에서 등록합니다.</p>

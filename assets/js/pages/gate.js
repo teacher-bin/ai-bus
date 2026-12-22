@@ -16,6 +16,7 @@ export function gate(root, { intro, card, deco = '' }) {
         <section class="login__panel">
           ${deco}
           <div class="card login__card">${card}</div>
+          <p class="login__legal"><button type="button" class="link-btn" data-privacy>개인정보 처리방침</button></p>
         </section>
       </div>
     </div>`;

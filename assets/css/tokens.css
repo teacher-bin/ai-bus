@@ -27,7 +27,7 @@
   /* 글자 */
   --text: #1d1530;
   --text-2: #4b4360;
-  --text-3: #766e8e;
+  --text-3: #6a6283;          /* 9단계: 바탕 위 대비 4.5:1 이상 */
   --ink: #23123d;              /* 진한 버튼·선택 표시 (짙은 보라 먹색) */
 
   /* 포인트 — 보라에서 짙은 핑크로 */
@@ -48,14 +48,14 @@
   --st-pending-soft: #fff0d6;
   --st-approved: #6d28d9;      /* 접수완료 */
   --st-approved-soft: rgba(124, 58, 237, 0.13);
-  --st-done: #766e8e;          /* 운행완료 */
+  --st-done: #6a6283;          /* 운행완료 */
   --st-done-soft: rgba(35, 18, 61, 0.06);
   --st-rejected: #be123c;      /* 반려 */
   --st-rejected-soft: #ffe4e9;
-  --st-blocked: #c2410c;       /* 신청불가(출장·연가) */
+  --st-blocked: #b23a0b;       /* 신청불가(출장·연가) */
   --st-blocked-soft: #ffeadb;
 
-  --holiday: #e0434a;
+  --holiday: #cf2e39;
   --saturday: #4f6bed;
   --danger: #be123c;
   --danger-soft: #ffe4e9;

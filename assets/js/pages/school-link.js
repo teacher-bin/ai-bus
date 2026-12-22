@@ -7,6 +7,7 @@ import { loginIdProblem, passwordProblem, normalizeLoginId } from '../data/staff
 import { positionOptions } from '../data/positions.js';
 import { appUrl } from '../firebase.js';
 import { gate, showError, busy, field } from './gate.js';
+import { consentHtml } from './privacy.js';
 
 const ID_HINT = '한글·영문·숫자 2~20자 (예: 김하동, kimhd, 김하동2)';
 const PW_HINT = '6자 이상, 숫자만도 됩니다 (123456 같은 쉬운 번호는 안 돼요)';
@@ -81,9 +82,10 @@ export function renderSchoolLink(root, link, initialMode = 'login') {
             ${field({ label: '비밀번호 확인', name: 'password2', type: 'password', attrs: 'autocomplete="new-password" required' })}
           </div>
           <p class="field__hint">${PW_HINT}</p>
+          ${consentHtml('staff')}
           <label class="check">
             <input type="checkbox" name="consent">
-            <span>성명·직위를 학교 버스 배차 업무에만 쓰는 데 동의합니다. (휴대전화 등 다른 정보는 받지 않습니다)</span>
+            <span>위와 같이 개인정보를 수집·이용하는 데 동의합니다. (필수)</span>
           </label>
           <button type="submit" class="btn btn--primary btn--lg btn--block"><span>아이디 만들고 시작하기</span></button>
         </form>`

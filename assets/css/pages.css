@@ -2292,7 +2292,7 @@ a.todo-alert:hover { border-color: var(--primary); }
   height: 19px;
   padding: 0 5px;
   border-radius: var(--r-full);
-  background: var(--coral);
+  background: var(--pink);
   color: #fff;
   font-size: 11px;
   font-weight: 800;
@@ -2461,3 +2461,57 @@ a.todo-alert:hover { border-color: var(--primary); }
   }
   .npanel__head { position: relative; padding-top: var(--sp-5); }
 }
+
+/* ───────── 9단계: 개인정보 안내·도움말 ───────── */
+.consent {
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-md);
+  background: var(--surface-sunken);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+.consent__list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.consent__list li { line-height: 1.5; }
+.consent__list b { display: inline-block; min-width: 62px; color: var(--text); }
+.consent__more { margin-top: var(--sp-2); font-size: var(--fs-xs); }
+.login__legal { margin: var(--sp-3) 0 0; text-align: center; }
+.login__legal .link-btn { font-size: var(--fs-xs); color: var(--text-3); }
+
+.dlg--privacy .dlg__body { max-height: min(68vh, 640px); overflow-y: auto; }
+.privacy { font-size: var(--fs-sm); line-height: 1.65; color: var(--text-2); }
+.privacy__lead { margin-top: 0; color: var(--text); }
+.privacy h3 { font-size: var(--fs-md); color: var(--text); margin: var(--sp-5) 0 var(--sp-2); }
+.privacy p { margin: 0 0 var(--sp-2); }
+.privacy__tbl { width: 100%; border-collapse: collapse; margin-bottom: var(--sp-2); }
+.privacy__tbl th, .privacy__tbl td { border-top: 1px solid var(--line); padding: var(--sp-2); text-align: left; vertical-align: top; }
+.privacy__tbl th { width: 110px; color: var(--text); font-weight: 600; white-space: nowrap; }
+.privacy__note { font-size: var(--fs-xs); color: var(--text-3); }
+
+.help { display: grid; gap: var(--gap); max-width: 920px; }
+.help .card { padding: var(--sp-6); }
+.help h2 { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-lg); margin: 0 0 var(--sp-4); }
+.help h2 svg { width: 20px; height: 20px; color: var(--primary-text); }
+.help__manuals { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); justify-content: space-between; background: var(--grad-hero) !important; color: #fff; }
+.help__manuals h2, .help__manuals h2 svg { color: #fff; margin-bottom: var(--sp-1); }
+.help__manuals p { margin: 0; opacity: 0.9; font-size: var(--fs-sm); }
+.help__files { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.help__files .btn { background: rgba(255, 255, 255, 0.95); color: var(--primary-text); }
+.help__steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.help__steps li { position: relative; display: flex; gap: var(--sp-3); padding: var(--sp-4); border-radius: var(--r-md); background: var(--surface-sunken); }
+.help__steps b { display: block; margin-bottom: 2px; }
+.help__steps p { margin: 0; font-size: var(--fs-sm); color: var(--text-2); line-height: 1.55; }
+.help__num { position: absolute; top: -6px; left: -6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--grad-primary); color: #fff; font-size: 12px; font-weight: 800; }
+.help__ic { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 11px; background: var(--primary-soft); color: var(--primary-text); }
+.help__ic svg { width: 18px; height: 18px; }
+.help__faq details { border-top: 1px solid var(--line); padding: var(--sp-3) 0; }
+.help__faq details:first-of-type { border-top: 0; }
+.help__faq summary { cursor: pointer; font-weight: 600; }
+.help__faq details p { margin: var(--sp-2) 0 0; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.6; }
+.help__legal { text-align: center; margin: 0; }
+.help__legal .link-btn { display: inline-flex; align-items: center; gap: 4px; color: var(--text-3); font-size: var(--fs-sm); }
+.help__legal svg { width: 15px; height: 15px; }
+@media (max-width: 767px) {
+  .help .card { padding: var(--sp-5) var(--sp-4); }
+  .help__steps { grid-template-columns: 1fr; }
+}
+.backup__icon--warn { background: var(--st-pending-soft); color: var(--st-pending); }

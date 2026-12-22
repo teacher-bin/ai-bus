@@ -161,6 +161,7 @@ export function renderShell(root, s) {
           <span>${esc(displaySub(s))}</span>
         </div>
         ${moreHtml()}
+        <button type="button" class="menu__item" role="menuitem" data-privacy data-close-menu>${icon('shield')}개인정보 처리방침</button>
         <button type="button" class="menu__item" role="menuitem" data-action="logout">${icon('logout')}로그아웃</button>
       </div>
     </div>`;

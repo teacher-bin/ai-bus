@@ -173,3 +173,49 @@ export async function loadExtraHolidays() {
 export async function saveExtraHolidays(days) {
   await setDoc(doc(db, 'config/holidays'), { days, at: serverTimestamp() });
 }
+
+// ── 오래된 자료 정리 (보유 기간: 운행한 학년도가 끝난 뒤 3년, 9단계 결정 40) ──
+// 학년도 Y = Y년 3월 ~ Y+1년 2월. 지금 학년도가 Y 이면 (Y-3)년 3월 1일 전의 자료를 지운다.
+export function retentionCutoff(now = new Date()) {
+  const sy = now.getMonth() >= 2 ? now.getFullYear() : now.getFullYear() - 1;
+  const y = sy - 3;
+  return { date: `${y}-03-01`, ym: `${y}-03`, ts: Timestamp.fromDate(new Date(y, 2, 1)), lastYear: y - 1 };
+}
+
+// 학교마다 지울 문서 목록을 모은다 (읽기만)
+export async function findOldData(onStep = () => {}) {
+  const c = retentionCutoff();
+  const schools = await getDocs(collection(db, 'schools'));
+  const refs = [];
+  const count = { bookings: 0, calendar: 0, logs: 0, notices: 0, leaves: 0, members: 0 };
+  for (const s of schools.docs) {
+    onStep(s.data().name || s.id);
+    const col = (n) => collection(db, 'schools', s.id, n);
+    const [bk, cal, lg, nt, lv, mb] = await Promise.all([
+      getDocs(query(col('bookings'), where('date', '<', c.date))),
+      getDocs(col('calendar')),
+      getDocs(query(col('logs'), where('at', '<', c.ts))),
+      getDocs(query(col('notices'), where('at', '<', c.ts))),
+      getDocs(query(col('leaves'), where('to', '<', c.date))),
+      getDocs(query(col('members'), where('status', '==', 'removed'))),
+    ]);
+    const add = (key, docs) => { docs.forEach((d) => refs.push(d.ref)); count[key] += docs.length; };
+    add('bookings', bk.docs);
+    add('calendar', cal.docs.filter((d) => d.id < c.ym));
+    add('logs', lg.docs);
+    add('notices', nt.docs);
+    add('leaves', lv.docs);
+    add('members', mb.docs.filter((d) => d.data().removedAt && d.data().removedAt.toMillis() < c.ts.toMillis()));
+  }
+  return { cutoff: c, refs, count, total: refs.length };
+}
+
+// 모은 문서를 지운다 (되돌릴 수 없음). 한 번에 400건씩
+export async function deleteOldData(refs, onStep = () => {}) {
+  for (let i = 0; i < refs.length; i += 400) {
+    const b = writeBatch(db);
+    refs.slice(i, i + 400).forEach((r) => b.delete(r));
+    await b.commit();
+    onStep(Math.min(i + 400, refs.length), refs.length);
+  }
+}
