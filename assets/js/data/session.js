@@ -50,6 +50,7 @@ export async function loadSession(user) {
       s.state = 'ready';
       return s;
     }
+    if (member?.leftBy) s.leftBy = member.leftBy; // 예: 'handover' (권한 인계로 학교에서 빠짐)
     s.state = s.isSuper ? 'ready' : 'removed';
     return s;
   }

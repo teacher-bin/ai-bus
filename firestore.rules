@@ -207,13 +207,78 @@ service cloud.firestore {
             && changedOnly(['linkCode'])
             && resource.data.linkCode == null
             && request.resource.data.linkCode is string
-            && getAfter(doc('links/' + request.resource.data.linkCode)).data.schoolId == sid);
+            && getAfter(doc('links/' + request.resource.data.linkCode)).data.schoolId == sid)
+        // 학교관리자: 권한 인계 요청·취소 (요청은 한 번에 하나)
+        || (isSchoolAdmin(sid) && changedOnly(['handover'])
+            && (!('handover' in request.resource.data) || validHandoverReq(sid, request.resource.data.handover)))
+        // 인계받는 직원: 수락 (같은 일괄 쓰기에서 두 사람의 등급도 바뀌어야 함)
+        || handoverAccept(sid)
+        // 인계받는 직원: 거절
+        || (handoverFor(sid) && changedOnly(['handover', 'handoverLast'])
+            && !('handover' in request.resource.data)
+            && validLast(request.resource.data.handoverLast, 'rejected'));
       allow delete: if false;
+
+      // ── 학교관리자 권한 인계 (결정 30) ──────────────
+      // schools/{sid}.handover = { to, toName, from, fromName, stay, at }
+      //  - 학교관리자가 직원 목록에서 후임자를 고르면 요청이 생기고, 후임자가 접속하면 팝업으로 수락·거절한다.
+      //  - 7일 안에 수락하지 않으면 쓸 수 없다(화면에서는 만료로 보인다).
+      //  - stay: 인계 뒤 기존 관리자가 일반 교직원으로 남을지(true) 학교에서 빠질지(false)
+      function validHandoverReq(sid, h) {
+        let me_ = member(sid, me().memberId);
+        let to = member(sid, h.to);
+        return h.keys().hasOnly(['to', 'toName', 'from', 'fromName', 'stay', 'at'])
+          && h.from == me().memberId && h.to != h.from
+          && h.at == request.time && h.stay is bool
+          && to.uid is string && to.status == 'active' && to.role in ['member', 'subadmin']
+          && h.toName == to.name && h.fromName == me_.name;
+      }
+
+      function handoverLive(h) {
+        return request.time < h.at + duration.value(7, 'd');
+      }
+
+      // 지금 나에게 온 인계 요청이 있는가
+      function handoverFor(sid) {
+        let h = resource.data.get('handover', null);
+        return h != null && isMember(sid) && h.to == me().memberId && handoverLive(h);
+      }
+
+      function validLast(l, result) {
+        let h = resource.data.handover;
+        return l.keys().hasOnly(['result', 'from', 'fromName', 'to', 'toName', 'at'])
+          && l.result == result && l.at == request.time
+          && l.from == h.from && l.fromName == h.fromName && l.to == h.to && l.toName == h.toName;
+      }
+
+      function handoverAccept(sid) {
+        let h = resource.data.get('handover', null);
+        let d = request.resource.data;
+        return handoverFor(sid)
+          && changedOnly(['adminUid', 'adminEmail', 'handover', 'handoverLast'])
+          && !('handover' in d)
+          && d.adminUid == request.auth.uid && d.adminEmail == ''
+          && validLast(d.handoverLast, 'accepted')
+          && getAfter(doc('schools/' + sid + '/members/' + h.to)).data.role == 'admin'
+          && (h.stay
+              ? getAfter(doc('schools/' + sid + '/members/' + h.from)).data.role == 'member'
+              : getAfter(doc('schools/' + sid + '/members/' + h.from)).data.status == 'removed');
+      }
+
+      // 직원 mid 가 진행 중인 인계 요청의 side('to' 또는 'from')인가 (수락하는 일괄 쓰기 안에서)
+      function inHandover(sid, mid, side) {
+        let h = get(doc('schools/' + sid)).data.get('handover', null);
+        return h != null && h[side] == mid && handoverLive(h)
+          && h.to == me().memberId
+          && getAfter(doc('schools/' + sid)).data.adminUid == request.auth.uid;
+      }
 
       // ── 직원 (주무관 포함) ─────────────────────────
       match /members/{mid} {
         allow get: if isManager(sid) || isSuperAdmin()
-          || (isMember(sid) && me().memberId == mid);
+          || (isMember(sid) && me().memberId == mid)
+          // 삭제된 뒤에도 본인 문서는 읽을 수 있다 (왜 빠졌는지 안내하려고)
+          || (signedIn() && resource.data.uid == request.auth.uid);
         allow list: if isManager(sid) || isSuperAdmin();
 
         // 교직원이 링크에서 스스로 등록 ([새 직원 받기]가 켜져 있을 때만)
@@ -255,6 +320,16 @@ service cloud.firestore {
               && resource.data.status == 'active'
               && changedOnly(['role'])
               && request.resource.data.role in ['member', 'subadmin'])
+          // 권한 인계 수락: 인계받는 직원 → 학교관리자
+          || (isMember(sid) && me().memberId == mid
+              && changedOnly(['role']) && request.resource.data.role == 'admin'
+              && inHandover(sid, mid, 'to'))
+          // 권한 인계 수락: 기존 관리자 → 일반 교직원으로 남거나 학교에서 빠짐
+          || (isMember(sid) && resource.data.role == 'admin' && inHandover(sid, mid, 'from')
+              && (get(doc('schools/' + sid)).data.handover.stay
+                  ? (changedOnly(['role']) && request.resource.data.role == 'member')
+                  : (changedOnly(['status', 'leftBy']) && request.resource.data.status == 'removed'
+                     && request.resource.data.leftBy == 'handover')))
           // 비밀번호 초기화: 새 로그인 계정 + 맞는 초기화 코드
           || (signedIn()
               && resource.data.status == 'active'
@@ -467,14 +542,15 @@ service cloud.firestore {
           );
       }
 
-      // ── 달력 요약 (한 달에 문서 하나: 신청 요약 b, 근무상황 lv, 신청불가 날짜 off) ──
+      // ── 달력 요약 (한 달에 문서 하나: 신청 요약 b, 근무상황 lv, 신청불가 날짜 off,
+      //    직접 넣은 학사일정 ev, 숨긴 나이스 학사일정 hx) ──
       match /calendar/{ym} {
         allow read: if isMember(sid) || isSuperAdmin();
         allow create: if ym.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$') && (
           mirrorsBooking(sid, ym, {}, request.resource.data.keys().hasOnly(['b', 'last', 'at']))
-          || (isManager(sid) && request.resource.data.keys().hasOnly(['lv', 'off', 'at']) && request.resource.data.at == request.time));
+          || (isManager(sid) && request.resource.data.keys().hasOnly(['lv', 'off', 'ev', 'hx', 'at']) && request.resource.data.at == request.time));
         allow update: if mirrorsBooking(sid, ym, resource.data.get('b', {}), changedOnly(['b', 'last', 'at']))
-          || (isManager(sid) && changedOnly(['lv', 'off', 'at']) && request.resource.data.at == request.time);
+          || (isManager(sid) && changedOnly(['lv', 'off', 'ev', 'hx', 'at']) && request.resource.data.at == request.time);
         allow delete: if false;
       }
 
@@ -506,6 +582,21 @@ service cloud.firestore {
 
       function movedAway(sid, ym, id) {
         return getAfter(doc('schools/' + sid + '/bookings/' + id)).data.date[0:7] != ym;
+      }
+
+      // ── 활동 기록: 추가만, 내 이름으로만, 관리자·부관리자만 읽기 ──
+      match /logs/{lid} {
+        allow read: if isManager(sid) || isSuperAdmin();
+        allow create: if request.resource.data.keys().hasOnly(['at', 'uid', 'name', 'act', 'target', 'detail'])
+          && request.resource.data.at == request.time
+          && request.resource.data.uid == request.auth.uid
+          && ((isMember(sid) && request.resource.data.name == member(sid, me().memberId).name)
+              || (isSuperAdmin() && request.resource.data.name == '최고관리자'))
+          && request.resource.data.act is string
+          && request.resource.data.act.matches('^(booking|member|school|bus|leave|event|handover)[.][A-Za-z]{2,20}$')
+          && isText(request.resource.data.target, 0, 80)
+          && isText(request.resource.data.detail, 0, 300);
+        allow update, delete: if false;
       }
 
       // ── 운전주무관 근무상황 (출장·연가 등) — 관리자·부관리자 ──

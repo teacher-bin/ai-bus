@@ -55,6 +55,10 @@ export function renderBusesPreview(el) {
     ${empty({ iconName: 'bus', title: '등록된 버스가 없어요', desc: '버스의 인승·차량번호·운전자를 등록하고, 출장·연가 등 근무상황을 입력하면 달력에 신청 불가일로 표시돼요.' })}`;
 }
 
+export function renderSchedulePreview(el) {
+  el.innerHTML = empty({ iconName: 'flag', title: '학사일정 관리', desc: '나이스에서 받아 온 학사일정을 확인하고, 틀린 일정은 숨기고 빠진 일정은 직접 추가합니다. 실제 로그인하면 사용할 수 있어요.' });
+}
+
 export function renderStatsPreview(el) {
   el.innerHTML = `
     <div class="stat-row stat-row--4">

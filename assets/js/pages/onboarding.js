@@ -224,12 +224,20 @@ export function renderPending(root, session, reload) {
 // ── 이용할 수 없는 계정 ─────────────────────────────
 export function renderBlocked(root, session) {
   const removed = session.state === 'removed';
+  const handedOver = removed && session.leftBy === 'handover';
   const link = lastLink();
   const card = gate(root, {
-    intro: introBlock('이용할 수 없는<br><span class="grad-text">계정입니다</span>', removed
-      ? '학교 관리자가 이 계정을 직원 목록에서 삭제했습니다.'
-      : '등록이 끝나지 않은 계정입니다. 학교 링크에서 처음부터 다시 등록해 주세요.'),
-    card: `
+    intro: handedOver
+      ? introBlock('권한 인계를<br><span class="grad-text">마쳤습니다</span>',
+        '학교관리자 권한을 후임자에게 넘기고 이 학교에서 빠졌습니다. 그동안 수고 많으셨습니다.')
+      : introBlock('이용할 수 없는<br><span class="grad-text">계정입니다</span>', removed
+        ? '학교 관리자가 이 계정을 직원 목록에서 삭제했습니다.'
+        : '등록이 끝나지 않은 계정입니다. 학교 링크에서 처음부터 다시 등록해 주세요.'),
+    card: handedOver ? `
+      <div class="state-icon">${icon('check')}</div>
+      <h2>인계 완료</h2>
+      <p>새 학교로 옮기셨다면 그 학교의 공유 링크로 가입해 주세요. 그 학교 관리자에게서 다시 인계를 받을 수 있습니다.</p>
+      <div class="stack">${logoutBtn}</div>` : `
       <div class="state-icon state-icon--warn">${icon('alert')}</div>
       <h2>${removed ? '삭제된 계정' : '등록이 끝나지 않았어요'}</h2>
       <p>학교 운전주무관에게 문의해 주세요.</p>

@@ -253,7 +253,7 @@ export async function renderBuses(page, { session }) {
       if (!ok) return;
     }
     try {
-      await setBusActive(sid, bus.id, !bus.active);
+      await setBusActive(sid, bus.id, !bus.active, bus.plate);
       bus.active = !bus.active;
       toast(bus.active ? `${bus.plate}을(를) 다시 사용합니다.` : `${bus.plate}을(를) 사용 안 함으로 바꿨습니다.`, { type: 'success' });
       draw();

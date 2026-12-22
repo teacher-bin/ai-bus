@@ -7,6 +7,8 @@ import { positionName } from '../data/positions.js';
 import {
   listMembers, permissionsFor, issueResetCode, removeMember, setMemberRole,
 } from '../data/members.js';
+import { handoverOf } from '../data/handover.js';
+import { openHandoverRequest } from './handover.js';
 
 const ROLE_LABEL = { admin: '학교관리자', subadmin: '부관리자', member: '교직원' };
 const ROLE_BADGE = { admin: 'badge--approved', subadmin: 'badge--pending', member: 'badge--done' };
@@ -46,6 +48,7 @@ export async function renderMembers(page, { session }) {
           ${icon('user')}
           <input class="input" type="search" name="q" placeholder="성명·아이디·직위로 찾기" autocomplete="off">
         </label>
+        ${session.role === 'admin' ? '<span data-slot="ho"></span>' : ''}
       </section>
       <section class="card members__list">
         <div class="mtable" role="table" aria-label="직원 목록">
@@ -64,6 +67,24 @@ export async function renderMembers(page, { session }) {
     </div>`;
 
   const rowsEl = page.querySelector('[data-slot="rows"]');
+
+  // 학교관리자: 권한 인계 버튼 (요청이 걸려 있으면 막아 둔다 — 취소는 위쪽 안내 띠에서)
+  const hoEl = page.querySelector('[data-slot="ho"]');
+  function drawHo() {
+    if (!hoEl) return;
+    const h = handoverOf(session.school);
+    hoEl.innerHTML = h && !h.expired
+      ? `<button type="button" class="btn btn--soft" disabled>${icon('clock')}<span>인계 수락 대기</span></button>`
+      : `<button type="button" class="btn btn--soft" data-ho>${icon('shield')}<span>관리자 권한 인계</span></button>`;
+  }
+  drawHo();
+  hoEl?.addEventListener('click', async (e) => {
+    if (!e.target.closest('[data-ho]')) return;
+    if (await openHandoverRequest(session, members)) drawHo();
+  });
+  const onHo = () => drawHo();
+  window.addEventListener('aibus:handover', onHo);
+  page.__cleanup = () => window.removeEventListener('aibus:handover', onHo);
 
   function rowHtml(m) {
     const p = permissionsFor(session, m);
@@ -148,7 +169,7 @@ export async function renderMembers(page, { session }) {
     if (!ok) return;
     try {
       const role = promote ? 'subadmin' : 'member';
-      await setMemberRole(sid, m.id, role);
+      await setMemberRole(sid, m, role);
       m.role = role;
       toast(promote ? `${m.name} 님을 부관리자로 지정했습니다.` : `${m.name} 님의 부관리자 권한을 해제했습니다.`, { type: 'success' });
       renderMembersAgain();
@@ -188,7 +209,7 @@ async function openResetDialog(sid, m, byUid, who) {
     onAction: async (_v, form) => {
       if (issued) { await copyCode(issued.code); return false; }
       try {
-        issued = await issueResetCode(sid, m.id, byUid);
+        issued = await issueResetCode(sid, m, byUid);
       } catch {
         toast('코드를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.', { type: 'error' });
         return false;

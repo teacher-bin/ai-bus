@@ -9,6 +9,8 @@ import { displayName, displaySub } from './data/session.js';
 import { positionName } from './data/positions.js';
 import { listBuses } from './data/buses.js';
 import { openBookingForm } from './pages/booking-form.js';
+import { setLogSession } from './data/logs.js';
+import { checkHandover } from './pages/handover.js';
 
 let current = null;
 let session = null;
@@ -80,6 +82,7 @@ function tabHtml() {
 
 export function renderShell(root, s) {
   session = s;
+  setLogSession(s);
   visible = routesFor(s);
   home = defaultPathFor(s);
   current = null;
@@ -144,6 +147,7 @@ export function renderShell(root, s) {
   }
   onRoute(true);
   checkSetup(root);
+  if (!isPreview) checkHandover(root, s);
 }
 
 function bindShell(root) {

@@ -1,8 +1,9 @@
 // 버스·학교 정보 (학교관리자·부관리자가 관리, 교직원은 읽기만)
 import { db } from '../firebase.js';
 import {
-  doc, getDocs, addDoc, updateDoc, collection, serverTimestamp,
+  doc, getDocs, collection, serverTimestamp, writeBatch,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
+import { addLog } from './logs.js';
 
 export const BUS_SIZES = ['소형', '중형', '대형'];
 
@@ -34,19 +35,31 @@ function clean(data) {
   };
 }
 
+const busDetail = (d) => `${d.seats}인승 ${d.size}${d.driverName ? ` · ${d.driverName}` : ''}${d.active ? '' : ' · 사용 안 함'}`;
+
 export async function addBus(sid, data) {
-  const ref = await addDoc(collection(db, 'schools', sid, 'buses'), {
-    ...clean(data), createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-  });
+  const ref = doc(collection(db, 'schools', sid, 'buses'));
+  const d = clean(data);
+  const b = writeBatch(db);
+  b.set(ref, { ...d, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  addLog(b, 'bus.add', d.plate, busDetail(d));
+  await b.commit();
   return ref.id;
 }
 
 export async function updateBus(sid, id, data) {
-  await updateDoc(doc(db, 'schools', sid, 'buses', id), { ...clean(data), updatedAt: serverTimestamp() });
+  const d = clean(data);
+  const b = writeBatch(db);
+  b.update(doc(db, 'schools', sid, 'buses', id), { ...d, updatedAt: serverTimestamp() });
+  addLog(b, 'bus.edit', d.plate, busDetail(d));
+  await b.commit();
 }
 
-export async function setBusActive(sid, id, active) {
-  await updateDoc(doc(db, 'schools', sid, 'buses', id), { active, updatedAt: serverTimestamp() });
+export async function setBusActive(sid, id, active, plate = '') {
+  const b = writeBatch(db);
+  b.update(doc(db, 'schools', sid, 'buses', id), { active, updatedAt: serverTimestamp() });
+  addLog(b, 'bus.edit', plate, active ? '다시 사용' : '사용 안 함');
+  await b.commit();
 }
 
 export async function updateSchoolInfo(sid, { phone, origin }) {
@@ -55,6 +68,9 @@ export async function updateSchoolInfo(sid, { phone, origin }) {
     origin: (origin || '').trim(),
     updatedAt: serverTimestamp(),
   };
-  await updateDoc(doc(db, 'schools', sid), data);
+  const b = writeBatch(db);
+  b.update(doc(db, 'schools', sid), data);
+  addLog(b, 'school.info', '학교 정보', `전화 ${data.phone || '-'} · 출발지 ${data.origin || '-'}`);
+  await b.commit();
   return data;
 }

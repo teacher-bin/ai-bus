@@ -11,6 +11,7 @@ import {
   renderMembersPreview,
   renderBusesPreview,
   renderStatsPreview,
+  renderSchedulePreview,
   renderSuperPreview,
 } from './pages/placeholders.js';
 import { renderShare } from './pages/share.js';
@@ -20,6 +21,8 @@ import { renderBuses } from './pages/buses.js';
 import { renderCalendar } from './pages/calendar.js';
 import { renderInbox } from './pages/inbox.js';
 import { renderMy } from './pages/my.js';
+import { renderSchedule } from './pages/schedule.js';
+import { renderStats } from './pages/stats.js';
 
 // 미리보기(?preview)에서는 예시 화면, 실제 로그인에서는 진짜 화면
 const live = (real, preview) => (page, ctx) => (isPreview ? preview(page, ctx) : real(page, ctx));
@@ -41,7 +44,8 @@ export const routes = [
   { path: '/admin/share', section: 'admin', who: 'manager', icon: 'link', label: '공유하기', short: '공유', title: '우리 학교 공유하기', render: renderShare, tab: true, live: true },
   { path: '/admin/members', section: 'admin', who: 'manager', icon: 'users', label: '직원 관리', short: '직원', title: '직원 관리', render: live(renderMembers, renderMembersPreview) },
   { path: '/admin/buses', section: 'admin', who: 'manager', icon: 'bus', label: '버스·근무 관리', short: '버스', title: '버스·근무 관리', render: live(renderBuses, renderBusesPreview) },
-  { path: '/admin/stats', section: 'admin', who: 'manager', icon: 'chart', label: '통계', short: '통계', title: '통계', render: renderStatsPreview, note: '6단계에서 연결' },
+  { path: '/admin/schedule', section: 'admin', who: 'manager', icon: 'flag', label: '학사일정', short: '일정', title: '학사일정', render: live(renderSchedule, renderSchedulePreview) },
+  { path: '/admin/stats', section: 'admin', who: 'manager', icon: 'chart', label: '통계·기록', short: '통계', title: '통계·활동 기록', render: live(renderStats, renderStatsPreview), note: () => (isPreview ? '예시 데이터 미리보기' : '') },
   { path: '/super/apply', section: 'super', who: 'super', icon: 'school', label: '개설 신청', short: '개설', title: '학교 버스 개설 신청', render: renderSuperApply, tab: true, live: true },
   { path: '/super', section: 'super', who: 'super', icon: 'shield', label: '전체 학교', short: '전체', title: '전체 학교 현황', render: renderSuperPreview, note: '7단계에서 연결' },
 ];

@@ -6,7 +6,7 @@ import { toast } from '../ui/toast.js';
 import { openBookingForm } from './booking-form.js';
 import { openBookingDetail } from './booking-actions.js';
 import {
-  watchMonth, getMonth, loadHolidays, holidayOf, loadSchedule, leavesOn, isBlocked,
+  watchMonth, getMonth, loadHolidays, holidayOf, loadSchedule, scheduleOn, leavesOn, isBlocked,
   statusOf, isLive, STATUS_LABEL, REQ_LABEL, iso, todayIso, parseIso, addMonths, ymOf,
 } from '../data/bookings.js';
 
@@ -122,7 +122,7 @@ export async function renderCalendar(page, { session }) {
     for (let i = 1; i <= last; i += 1) {
       const d = new Date(y, m - 1, i);
       const s = iso(d);
-      const off = (schedule[s] || []).some((x) => x.kind === '휴업일');
+      const off = scheduleOn(schedule, months.get(thisYm), s).some((x) => x.kind === '휴업일' || x.kind === '방학');
       if (d.getDay() > 0 && d.getDay() < 6 && !holidayOf(holidays, s) && !off) days += 1;
     }
     const used = new Set(list.filter((e) => e.own).map((e) => e.d)).size;
@@ -179,7 +179,7 @@ export async function renderCalendar(page, { session }) {
       const s = iso(d);
       const out = d.getMonth() !== m - 1;
       const hol = holidayOf(holidays, s);
-      const sch = out ? [] : (schedule[s] || []).filter((x) => !(hol && x.kind === '공휴일'));
+      const sch = out ? [] : scheduleOn(schedule, month, s).filter((x) => !(hol && x.kind === '공휴일'));
       const lv = out ? [] : leavesOn(month, s);
       const blocked = !out && isBlocked(month, s);
       const cls = ['cal__cell'];

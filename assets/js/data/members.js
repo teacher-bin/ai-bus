@@ -1,9 +1,12 @@
 // 직원 관리 (학교관리자·부관리자): 목록, 비밀번호 초기화 코드, 삭제, 부관리자 지정
 import { db } from '../firebase.js';
 import {
-  doc, getDocs, setDoc, updateDoc, collection, query, where, writeBatch, Timestamp,
+  doc, getDocs, collection, query, where, writeBatch, Timestamp,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { newResetCode } from './staff-id.js';
+import { addLog } from './logs.js';
+
+const memberTarget = (m) => `${m.name}${m.loginId ? ` (${m.loginId})` : ''}`;
 
 const ROLE_ORDER = { admin: 0, subadmin: 1, member: 2 };
 
@@ -28,10 +31,13 @@ export function permissionsFor(session, m) {
 }
 
 // 초기화 코드: 6자리, 24시간, 한 번만. 다시 발급하면 이전 코드는 못 쓰게 된다.
-export async function issueResetCode(sid, memberId, byUid) {
+export async function issueResetCode(sid, m, byUid) {
   const code = newResetCode();
   const expiresAt = Timestamp.fromMillis(Date.now() + 24 * 3600 * 1000);
-  await setDoc(doc(db, 'schools', sid, 'resets', memberId), { code, expiresAt, by: byUid });
+  const b = writeBatch(db);
+  b.set(doc(db, 'schools', sid, 'resets', m.id), { code, expiresAt, by: byUid });
+  addLog(b, 'member.reset', memberTarget(m));
+  await b.commit();
   return { code, expiresAt: expiresAt.toDate() };
 }
 
@@ -41,9 +47,13 @@ export async function removeMember(sid, m) {
   b.update(doc(db, 'schools', sid, 'members', m.id), { status: 'removed' });
   if (m.loginEnc) b.update(doc(db, 'schools', sid, 'logins', m.loginEnc), { memberId: null });
   b.delete(doc(db, 'schools', sid, 'resets', m.id));
+  addLog(b, 'member.remove', memberTarget(m));
   await b.commit();
 }
 
-export async function setMemberRole(sid, memberId, role) {
-  await updateDoc(doc(db, 'schools', sid, 'members', memberId), { role });
+export async function setMemberRole(sid, m, role) {
+  const b = writeBatch(db);
+  b.update(doc(db, 'schools', sid, 'members', m.id), { role });
+  addLog(b, role === 'subadmin' ? 'member.promote' : 'member.demote', memberTarget(m));
+  await b.commit();
 }

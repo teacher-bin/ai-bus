@@ -4,6 +4,7 @@ import {
   doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, orderBy,
   writeBatch, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
+import { addLog } from './logs.js';
 import { newLinkCode } from './staff-id.js';
 
 // ── 관내 학교 목록 (나이스에서 받아 둔 정적 파일) ───────
@@ -126,7 +127,10 @@ export async function getSchoolPublic(sid) {
 }
 
 export async function setOpen(sid, open) {
-  await updateDoc(doc(db, 'schoolPublic', sid), { open });
+  const b = writeBatch(db);
+  b.update(doc(db, 'schoolPublic', sid), { open });
+  addLog(b, 'school.open', '새 직원 받기', open ? '켬' : '끔');
+  await b.commit();
 }
 
 export async function countMembers(sid) {
