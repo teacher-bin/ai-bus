@@ -3,13 +3,22 @@
 //  - 동의 상자 옆 [자세히 보기]도 같은 창을 연다
 import { openDialog } from '../ui/dialog.js';
 
-// ▼ 기관이 정해 넣는 곳 (공개 화면에 그대로 보입니다. 개인 이름·개인 연락처는 넣지 않습니다)
+// ▼ 운영 기관과 문의처 (공개 화면·매뉴얼에 그대로 보입니다)
 export const PRIVACY = {
   org: '경상남도하동교육지원청',
-  officer: '(부서·직위 입력 예정)', // 예: ○○과 ○○담당
-  phone: '(기관 대표 전화 입력 예정)',
   effective: '2026. 12. 22.',
 };
+
+// 문의처: 개발자 (로그인 화면·도움말·처리방침에 함께 보인다)
+export const CONTACT = {
+  label: '문의(개발자)',
+  who: '횡천초등학교 교무부장',
+  email: 'slowbts@gmail.com',
+};
+
+export function contactHtml() {
+  return `<span class="contact-line">${CONTACT.label} ${CONTACT.who} · <a href="mailto:${CONTACT.email}">${CONTACT.email}</a></span>`;
+}
 
 // 가입·개설 신청 화면의 짧은 동의 문구 (법에서 알리도록 한 네 가지)
 export function consentHtml(kind) {
@@ -54,13 +63,13 @@ const BODY = () => `
 
     <h3>5. 정보주체의 권리</h3>
     <p>본인의 개인정보를 열람·정정·삭제하거나 처리를 멈추도록 요청할 수 있습니다. 이름·직위 정정과 학교에서 빠지기는 학교 운전주무관(학교관리자)에게,
-      그 밖의 요청은 아래 관리책임자에게 연락해 주세요.</p>
+      그 밖의 요청은 아래 문의처로 연락해 주세요.</p>
 
     <h3>6. 안전성 확보 조치</h3>
     <p>모든 통신은 암호화(HTTPS)되며, 보안 규칙으로 자기 학교 자료만, 등급에 맞는 범위만 볼 수 있게 막습니다. 비밀번호는 운영자도 볼 수 없게 암호화해 보관합니다.</p>
 
-    <h3>7. 개인정보 관리책임자</h3>
-    <p>${PRIVACY.org} ${PRIVACY.officer} · 전화 ${PRIVACY.phone}</p>
+    <h3>7. 문의처</h3>
+    <p>${CONTACT.who}(개발자) · 이메일 <a href="mailto:${CONTACT.email}">${CONTACT.email}</a></p>
 
     <p class="privacy__note">이 처리방침은 ${PRIVACY.effective}부터 적용합니다.</p>
   </div>`;

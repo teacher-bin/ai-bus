@@ -1,6 +1,7 @@
 // 도움말·사용 안내 (9단계) — 등급에 맞는 안내만 보여 준다
 //  - 사용자 매뉴얼(PDF) 내려받기, 자주 묻는 질문, 개인정보 처리방침
 import { icon } from '../ui/icons.js';
+import { contactHtml } from './privacy.js';
 
 const MANUALS = {
   member: { file: 'assets/manual/아이벗_사용자매뉴얼_교직원.pdf', label: '교직원용 사용자 매뉴얼' },
@@ -90,5 +91,6 @@ export function renderHelp(page, { session }) {
       </section>
 
       <p class="help__legal"><button type="button" class="link-btn" data-privacy>${icon('shield')} 개인정보 처리방침</button></p>
+      <p class="help__contact">${icon('mail')} ${contactHtml()}</p>
     </div>`;
 }

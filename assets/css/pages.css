@@ -2510,6 +2510,10 @@ a.todo-alert:hover { border-color: var(--primary); }
 .help__legal { text-align: center; margin: 0; }
 .help__legal .link-btn { display: inline-flex; align-items: center; gap: 4px; color: var(--text-3); font-size: var(--fs-sm); }
 .help__legal svg { width: 15px; height: 15px; }
+.help__contact { display: flex; justify-content: center; align-items: center; gap: 4px; flex-wrap: wrap; margin: 0; color: var(--text-2); font-size: var(--fs-sm); }
+.help__contact svg { width: 15px; height: 15px; color: var(--text-3); }
+.login__contact { margin: var(--sp-1) 0 0; text-align: center; font-size: var(--fs-xs); color: var(--text-3); }
+.contact-line a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 767px) {
   .help .card { padding: var(--sp-5) var(--sp-4); }
   .help__steps { grid-template-columns: 1fr; }

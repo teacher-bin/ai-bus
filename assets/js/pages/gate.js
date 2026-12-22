@@ -2,6 +2,7 @@
 import { brandHtml, SERVICE_NAME, SERVICE_EN, SYSTEM_NAME } from '../ui/brand.js';
 import { icon } from '../ui/icons.js';
 import { esc } from '../ui/dom.js';
+import { contactHtml } from './privacy.js';
 
 export function gate(root, { intro, card, deco = '' }) {
   document.title = `${SERVICE_NAME}(${SERVICE_EN}) | ${SYSTEM_NAME}`;
@@ -17,6 +18,7 @@ export function gate(root, { intro, card, deco = '' }) {
           ${deco}
           <div class="card login__card">${card}</div>
           <p class="login__legal"><button type="button" class="link-btn" data-privacy>개인정보 처리방침</button></p>
+          <p class="login__contact">${contactHtml()}</p>
         </section>
       </div>
     </div>`;
