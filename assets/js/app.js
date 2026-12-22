@@ -3,6 +3,7 @@
 //  - 로그인 후: 확인 메일 / 개설 신청 / 신청 상태 / 서비스 화면(셸)
 import { watchAuth, isStaffAccount, logout } from './auth.js';
 import { loadSession } from './data/session.js';
+import { loadPositions } from './data/positions.js';
 import { resolveLink, lastLink } from './data/staff.js';
 import { renderLogin } from './pages/login.js';
 import { renderSchoolLink } from './pages/school-link.js';
@@ -33,6 +34,7 @@ function show(name, draw) {
 
 async function render() {
   const code = linkCode();
+  await loadPositions(); // 직위 목록(최고관리자가 고친 것)을 먼저 받아 둔다. 실패하면 기본 목록
 
   if (!user) {
     if (code) {
@@ -56,6 +58,7 @@ async function render() {
       show(`pending:${session.application?.status}`, () => renderPending(root, session, reload));
       break;
     case 'removed':
+    case 'suspended':
     case 'staff-broken':
       show('blocked', () => renderBlocked(root, session));
       break;

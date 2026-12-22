@@ -62,7 +62,7 @@ export function renderSchoolLink(root, link, initialMode = 'login') {
           <button type="button" class="link-btn" data-mode="reset">비밀번호를 잊었어요</button>
         </form>`;
     } else if (mode === 'signup') {
-      card.innerHTML = link.open
+      card.innerHTML = link.open && !link.suspended
         ? `
         <h2>처음 오셨나요?</h2>
         <p>한 번만 정하면 다음부터는 아이디로 바로 들어옵니다.</p>
@@ -90,7 +90,9 @@ export function renderSchoolLink(root, link, initialMode = 'login') {
         : `
         <h2>처음 오셨나요?</h2>
         ${tabs}
-        <div class="notice-box notice-box--warn">${icon('alert')}<span>지금은 <b>새 직원 등록이 닫혀 있습니다.</b> 학교 운전주무관에게 등록을 열어 달라고 요청해 주세요.</span></div>`;
+        <div class="notice-box notice-box--warn">${icon('alert')}<span>${link.suspended
+          ? '이 학교는 지금 <b>운영이 잠시 중지</b>되어 새 직원을 받지 않습니다.'
+          : '지금은 <b>새 직원 등록이 닫혀 있습니다.</b> 학교 운전주무관에게 등록을 열어 달라고 요청해 주세요.'}</span></div>`;
     } else {
       card.innerHTML = `
         <h2>비밀번호 다시 정하기</h2>

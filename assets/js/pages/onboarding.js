@@ -226,6 +226,21 @@ export function renderBlocked(root, session) {
   const removed = session.state === 'removed';
   const handedOver = removed && session.leftBy === 'handover';
   const link = lastLink();
+  if (session.state === 'suspended') {
+    const reason = session.school?.suspendReason;
+    const c = gate(root, {
+      intro: introBlock('운영이 잠시<br><span class="grad-text">중지되었습니다</span>',
+        `${esc(session.school?.name || '')}의 통학버스 배차 서비스 운영이 잠시 멈춰 있습니다. 신청·직원 자료는 그대로 보관되어 있습니다.`),
+      card: `
+        <div class="state-icon state-icon--warn">${icon('pause')}</div>
+        <h2>운영 중지</h2>
+        ${reason ? `<p class="notice-box">${icon('info')}<span>${esc(reason)}</span></p>` : ''}
+        <p>운영이 다시 시작되면 같은 아이디로 그대로 이용할 수 있습니다. 궁금한 점은 하동교육지원청 담당자에게 문의해 주세요.</p>
+        <div class="stack">${logoutBtn}</div>`,
+    });
+    bindLogout(c);
+    return;
+  }
   const card = gate(root, {
     intro: handedOver
       ? introBlock('권한 인계를<br><span class="grad-text">마쳤습니다</span>',

@@ -11,12 +11,15 @@ import { listBuses } from './data/buses.js';
 import { openBookingForm } from './pages/booking-form.js';
 import { setLogSession } from './data/logs.js';
 import { checkHandover } from './pages/handover.js';
+import { getSchool, asSession } from './data/super.js';
 
 let current = null;
 let session = null;
 let visible = [];
 let home = '/calendar';
 let routeBound = false;
+let shellRoot = null;
+let bound = false;
 
 const ROLE_LABEL = { admin: '학교관리자', subadmin: '부관리자', member: '교직원' };
 
@@ -28,6 +31,7 @@ function avatar(s) {
 }
 
 function roleLine(s) {
+  if (s.as) return `${s.school.name} · 최고관리자(대리)`;
   const parts = [];
   if (s.school?.name) parts.push(s.school.name);
   if (s.role) parts.push(ROLE_LABEL[s.role]);
@@ -80,7 +84,23 @@ function tabHtml() {
     .join('');
 }
 
+// 최고관리자: 학교에 들어가기(대리 진입) / 나오기
+export async function enterSchool(sid) {
+  const base = session?.base || session;
+  const school = await getSchool(sid).catch(() => null);
+  if (!school) { toast('학교 정보를 불러오지 못했습니다.', { type: 'error' }); return; }
+  history.replaceState(null, '', `${location.pathname}${location.search}#/admin/inbox`);
+  renderShell(shellRoot, asSession(base, school));
+  toast(`${school.name}에 들어왔습니다. 처리한 일은 '최고관리자'로 기록됩니다.`);
+}
+function leaveSchool() {
+  if (!session?.base) return;
+  history.replaceState(null, '', `${location.pathname}${location.search}#/super`);
+  renderShell(shellRoot, session.base);
+}
+
 export function renderShell(root, s) {
+  shellRoot = root;
   session = s;
   setLogSession(s);
   visible = routesFor(s);
@@ -122,6 +142,12 @@ export function renderShell(root, s) {
             <button type="button" class="icon-btn topbar__me" data-action="menu" aria-label="내 계정" aria-haspopup="menu">${avatar(s)}</button>
           </div>
         </header>
+        ${s.as ? `
+        <div class="as-banner" role="status">
+          ${icon('shield')}
+          <span><b>최고관리자로 ${esc(s.school.name)}을(를) 보는 중</b><small>처리한 일은 활동 기록에 '최고관리자'로 남습니다</small></span>
+          <button type="button" class="btn btn--sm as-banner__out" data-action="leave">${icon('logout')}<span>나가기</span></button>
+        </div>` : ''}
         <main id="page" class="page" tabindex="-1"></main>
       </div>
 
@@ -150,10 +176,16 @@ export function renderShell(root, s) {
   if (!isPreview) checkHandover(root, s);
 }
 
+// 이벤트는 처음 한 번만 건다 (대리 진입·나오기로 셸을 다시 그려도 겹치지 않게)
 function bindShell(root) {
-  const menu = root.querySelector('.menu');
+  new ResizeObserver(() => moveIndicator(false)).observe(root.querySelector('.nav'));
+  if (bound) return;
+  bound = true;
+  const menuEl = () => root.querySelector('.menu');
 
   root.addEventListener('click', async (e) => {
+    const menu = menuEl();
+    if (!menu) return;
     if (e.target.closest('[data-close-menu]')) closeMenu(menu);
     const target = e.target.closest('[data-action]');
     const action = target?.dataset.action;
@@ -167,21 +199,22 @@ function bindShell(root) {
     } else if (action === 'new') {
       if (isPreview) toast('미리보기에서는 신청할 수 없습니다.');
       else openBookingForm(session, {});
+    } else if (action === 'leave') {
+      leaveSchool();
     }
   });
 
   document.addEventListener('click', (e) => {
-    if (!menu.hidden && !menu.contains(e.target) && !e.target.closest('[data-action="menu"]')) closeMenu(menu);
+    const menu = menuEl();
+    if (menu && !menu.hidden && !menu.contains(e.target) && !e.target.closest('[data-action="menu"]')) closeMenu(menu);
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeMenu(menu);
+    const menu = menuEl();
+    if (menu && e.key === 'Escape') closeMenu(menu);
   });
 
-  const topbar = root.querySelector('.topbar');
-  const onScroll = () => topbar.classList.toggle('is-scrolled', window.scrollY > 4);
+  const onScroll = () => root.querySelector('.topbar')?.classList.toggle('is-scrolled', window.scrollY > 4);
   window.addEventListener('scroll', onScroll, { passive: true });
-  // 화면 폭이 바뀌어 메뉴 모양(사이드바 ↔ 아이콘 레일)이 달라져도 강조 표시 위치를 맞춘다.
-  new ResizeObserver(() => moveIndicator(false)).observe(root.querySelector('.nav'));
 }
 
 function openMenu(menu, trigger) {
@@ -236,7 +269,7 @@ function onRoute(initial = false) {
     page.__cleanup = null;
     page.onclick = null;
     page.onkeydown = null;
-    route.render(page, { user: session.user, session });
+    route.render(page, { user: session.user, session, enterSchool });
     if (isPreview && route.path === home && initial === true) {
       toast('미리보기 모드: 예시 데이터로 화면을 보여 줍니다.');
     }

@@ -8,19 +8,39 @@ import { addLog } from './logs.js';
 import { newLinkCode } from './staff-id.js';
 
 // ── 관내 학교 목록 (나이스에서 받아 둔 정적 파일) ───────
+// 최고관리자의 보정(config/directory: 숨김·이름 수정·추가, 결정 36)을 얹어서 돌려준다.
 let directory = null;
+export async function loadDirectoryRaw() {
+  const f = isEmu ? 'data/schools.sample.json' : 'data/schools.json';
+  const res = await fetch(f, { cache: 'no-cache' }).catch(() => null);
+  return res?.ok ? (await res.json().catch(() => ({}))).schools || [] : [];
+}
+export async function loadDirOverrides() {
+  const snap = await getDoc(doc(db, 'config/directory')).catch(() => null);
+  const d = snap?.exists() ? snap.data() : {};
+  return { hide: d.hide || {}, rename: d.rename || {}, add: d.add || {} };
+}
+const KIND_ORDER = ['유치원', '초등학교', '중학교', '고등학교', '특수학교', '기타'];
+export const byKind = (a, b) => ((KIND_ORDER.indexOf(a.kind) + 1 || 99) - (KIND_ORDER.indexOf(b.kind) + 1 || 99))
+  || a.name.localeCompare(b.name, 'ko');
+export function applyOverrides(raw, ov) {
+  const list = raw
+    .filter((s) => !ov.hide[s.code])
+    .map((s) => (ov.rename[s.code] ? { ...s, name: ov.rename[s.code] } : s));
+  for (const [code, s] of Object.entries(ov.add)) {
+    if (!list.some((x) => x.code === code)) list.push({ code, name: s.name, kind: s.kind || '기타', address: s.address || '', tel: s.tel || '' });
+  }
+  return list.sort(byKind);
+}
 export async function loadDirectory() {
   if (directory) return directory;
-  const files = isEmu ? ['data/schools.sample.json'] : ['data/schools.json'];
-  for (const f of files) {
-    const res = await fetch(f, { cache: 'no-cache' }).catch(() => null);
-    if (res?.ok) {
-      directory = (await res.json()).schools;
-      return directory;
-    }
-  }
-  directory = [];
+  const [raw, ov] = await Promise.all([loadDirectoryRaw(), loadDirOverrides()]);
+  directory = applyOverrides(raw, ov);
   return directory;
+}
+export async function saveDirOverrides(ov) {
+  await setDoc(doc(db, 'config/directory'), { hide: ov.hide, rename: ov.rename, add: ov.add, at: serverTimestamp() });
+  directory = null;
 }
 
 // 이미 운영 중인 학교 ID 목록

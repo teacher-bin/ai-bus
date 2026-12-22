@@ -25,6 +25,10 @@ export const LOG_ACTS = {
   'member.promote': '부관리자 지정',
   'member.demote': '부관리자 해제',
   'member.reset': '초기화 코드 발급',
+  'member.admin': '학교관리자 지정',
+  'school.create': '대신 개설',
+  'school.suspend': '운영 중지',
+  'school.resume': '운영 재개',
   'school.open': '새 직원 받기',
   'school.info': '학교 정보 수정',
   'bus.add': '버스 등록',
@@ -54,8 +58,8 @@ export const LOG_GROUPS = [
 // 지금 로그인한 사람 (셸이 화면을 그릴 때 정해 둔다)
 let who = null;
 export function setLogSession(session) {
-  who = session?.school
-    ? { sid: session.school.id, uid: session.user.uid, name: session.member?.name || '최고관리자' }
+  who = session?.user && (session.school || session.isSuper)
+    ? { sid: session.school?.id || null, uid: session.user.uid, name: session.member?.name || '최고관리자' }
     : null;
 }
 
@@ -63,8 +67,13 @@ const cut = (s, n) => String(s ?? '').slice(0, n);
 
 // 일괄 쓰기 b 에 기록 한 건을 더한다
 export function addLog(b, act, target = '', detail = '') {
+  if (who?.sid) addLogTo(b, who.sid, act, target, detail);
+}
+
+// 학교를 정해서 남긴다 (최고관리자가 학교 밖에서 처리할 때)
+export function addLogTo(b, sid, act, target = '', detail = '') {
   if (!who) return;
-  b.set(doc(collection(db, 'schools', who.sid, 'logs')), {
+  b.set(doc(collection(db, 'schools', sid, 'logs')), {
     at: serverTimestamp(), uid: who.uid, name: who.name, act, target: cut(target, 80), detail: cut(detail, 300),
   });
 }

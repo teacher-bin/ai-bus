@@ -2,7 +2,10 @@
 import { icon } from '../ui/icons.js';
 import { esc } from '../ui/dom.js';
 import { toast } from '../ui/toast.js';
-import { listApplications, approveApplication, rejectApplication } from '../data/schools.js';
+import { listApplications, approveApplication, rejectApplication, loadDirectory, openedSchoolIds } from '../data/schools.js';
+import { openOnBehalf } from '../data/super.js';
+import { openDialog } from '../ui/dialog.js';
+import { appUrl } from '../firebase.js';
 import { positionName } from '../data/positions.js';
 import { busy } from './gate.js';
 
@@ -23,14 +26,23 @@ export async function renderSuperApply(page) {
   }
   const pending = apps.filter((a) => a.status === 'pending');
   const rejected = apps.filter((a) => a.status === 'rejected');
+  const head = `
+    <div class="card apply-bar">
+      <span class="kpi__icon">${icon('plus')}</span>
+      <p><b>컴퓨터 사용이 어려운 학교</b>는 대신 개설할 수 있습니다. 학교와 공유 링크가 바로 만들어지고,
+        주무관이 링크로 아이디를 만들면 [전체 학교]에서 학교관리자로 지정합니다.</p>
+      <button type="button" class="btn btn--soft" data-proxy>${icon('school')}<span>대신 개설</span></button>
+    </div>`;
+  const bindProxy = () => page.querySelector('[data-proxy]').addEventListener('click', () => proxyOpen(page, apps));
 
   if (apps.length === 0) {
-    page.innerHTML = `
+    page.innerHTML = `${head}
       <div class="card"><div class="empty">
         <div class="empty__icon">${icon('school')}</div>
         <p class="empty__title">새 개설 신청이 없습니다</p>
         <p class="empty__desc">주무관이 로그인해 학교 버스 개설을 신청하면 여기에 나타납니다.</p>
       </div></div>`;
+    bindProxy();
     return;
   }
 
@@ -51,13 +63,14 @@ export async function renderSuperApply(page) {
         </div>` : ''}
     </li>`;
 
-  page.innerHTML = `
+  page.innerHTML = `${head}
     <section class="apply-list">
       <h2 class="apply-list__title">승인 대기 <span class="badge badge--pending">${pending.length}</span></h2>
       <ul>${pending.map(item).join('') || '<li class="apply-list__none">대기 중인 신청이 없습니다.</li>'}</ul>
       ${rejected.length ? `<h2 class="apply-list__title">반려한 신청</h2><ul>${rejected.map(item).join('')}</ul>` : ''}
     </section>`;
 
+  bindProxy();
   page.querySelectorAll('[data-action]').forEach((btn) =>
     btn.addEventListener('click', () => {
       const a = apps.find((x) => x.id === btn.closest('[data-id]').dataset.id);
@@ -86,4 +99,84 @@ export async function renderSuperApply(page) {
         });
       }
     }));
+}
+
+// ── 대신 개설 (결정 D) ─────────────────────────────
+async function proxyOpen(page, apps) {
+  let all;
+  let opened;
+  try {
+    [all, opened] = await Promise.all([loadDirectory(), openedSchoolIds()]);
+  } catch {
+    toast('학교 목록을 불러오지 못했습니다.', { type: 'error' });
+    return;
+  }
+  const waiting = new Set(apps.filter((a) => a.status === 'pending').map((a) => a.schoolId));
+  const list = all.filter((s) => !opened.has(s.code));
+  let made = null;
+  let picked = null;
+  await openDialog({
+    title: '학교 버스 대신 개설',
+    className: 'dlg--handover',
+    body: `
+      <p>개설할 학교를 고르세요. 이미 개설된 학교는 목록에 없습니다.</p>
+      <label class="members__search ho__search">${icon('school')}<input class="input" type="search" name="q" placeholder="학교 이름으로 찾기" autocomplete="off"></label>
+      <div class="pick" role="radiogroup" data-slot="list"></div>
+      <p class="form__error" role="alert" hidden></p>`,
+    actions: [{ label: '취소', value: null, close: true }, { label: '개설', value: 'ok', kind: 'btn--primary' }],
+    onOpen: (_d, form) => {
+      const box = form.querySelector('[data-slot="list"]');
+      const draw = () => {
+        const q = form.q.value.trim();
+        const shown = list.filter((s) => !q || s.name.includes(q));
+        box.innerHTML = shown.map((s) => `
+          <label class="pick__item"><input type="radio" name="to" value="${esc(s.code)}" ${waiting.has(s.code) ? 'disabled' : ''} ${picked === s.code ? 'checked' : ''}>
+            <span class="pick__text"><b>${esc(s.name)}</b><small>${esc(s.kind)} · ${esc(s.code)}${waiting.has(s.code) ? ' · 개설 신청이 와 있어요 (신청을 승인하세요)' : ''}</small></span></label>`).join('')
+          || '<p class="sched__empty">맞는 학교가 없습니다.</p>';
+      };
+      draw();
+      form.q.addEventListener('input', draw);
+      form.addEventListener('change', (e) => {
+        if (e.target.name === 'to') picked = e.target.value;
+        form.querySelector('.form__error').hidden = true;
+      });
+    },
+    onAction: async (_v, form) => {
+      const err = form.querySelector('.form__error');
+      const school = list.find((s) => s.code === picked);
+      if (!school) { err.textContent = '개설할 학교를 골라 주세요.'; err.hidden = false; return false; }
+      try {
+        made = { school, code: await openOnBehalf(school) };
+      } catch (e) {
+        err.textContent = e.message === 'already-open' ? '이미 개설된 학교입니다.' : '개설하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+        err.hidden = false;
+        return false;
+      }
+      return true;
+    },
+  });
+  if (!made) return;
+  const url = appUrl(`#/${made.code}`);
+  await openDialog({
+    title: `${made.school.name} 개설 완료`,
+    body: `
+      <p>학교와 공유 링크를 만들었습니다. 아래 링크를 그 학교 운전주무관에게 보내 주세요.</p>
+      <div class="share-link"><code>${esc(url)}</code></div>
+      <ol class="dlg__list">
+        <li>주무관이 링크에서 <b>[처음이에요]</b>로 아이디를 만듭니다.</li>
+        <li>[전체 학교]에서 이 학교를 눌러 <b>학교관리자 지정</b>으로 그 주무관을 고릅니다.</li>
+        <li>그다음부터 주무관이 버스 등록과 교직원 안내를 직접 합니다.</li>
+      </ol>`,
+    actions: [{ label: '닫기', value: null, close: true }, { label: '링크 복사', value: 'copy', kind: 'btn--primary' }],
+    onAction: async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        toast('링크를 복사했습니다.', { type: 'success' });
+      } catch {
+        toast('복사하지 못했습니다. 링크를 직접 적어 주세요.', { type: 'error' });
+      }
+      return false;
+    },
+  });
+  renderSuperApply(page);
 }

@@ -19,6 +19,11 @@ export async function listMembers(sid) {
 
 // 이 사람(나)이 그 직원에게 할 수 있는 일 — 보안 규칙과 같은 기준
 export function permissionsFor(session, m) {
+  // 최고관리자(대리 진입): 학교관리자의 초기화 코드와 학교관리자 지정까지 (결정 32)
+  if (session.as) {
+    const staff = ['member', 'subadmin'].includes(m.role);
+    return { reset: !!m.loginEnc, remove: staff, role: staff, admin: staff };
+  }
   const isAdmin = session.role === 'admin';
   const isManager = isAdmin || session.role === 'subadmin';
   const self = m.id === session.member?.id;

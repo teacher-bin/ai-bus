@@ -9,6 +9,7 @@ import {
 } from '../data/members.js';
 import { handoverOf } from '../data/handover.js';
 import { openHandoverRequest } from './handover.js';
+import { setSchoolAdmin } from '../data/super.js';
 
 const ROLE_LABEL = { admin: '학교관리자', subadmin: '부관리자', member: '교직원' };
 const ROLE_BADGE = { admin: 'badge--approved', subadmin: 'badge--pending', member: 'badge--done' };
@@ -48,7 +49,7 @@ export async function renderMembers(page, { session }) {
           ${icon('user')}
           <input class="input" type="search" name="q" placeholder="성명·아이디·직위로 찾기" autocomplete="off">
         </label>
-        ${session.role === 'admin' ? '<span data-slot="ho"></span>' : ''}
+        ${session.role === 'admin' && !session.as ? '<span data-slot="ho"></span>' : ''}
       </section>
       <section class="card members__list">
         <div class="mtable" role="table" aria-label="직원 목록">
@@ -63,6 +64,7 @@ export async function renderMembers(page, { session }) {
         직원이 비밀번호를 잊으면 <b>[초기화 코드]</b>로 6자리 번호를 만들어 알려 주세요. 직원은 학교 링크 화면의
         <b>"비밀번호를 잊었어요"</b>에서 아이디·번호·새 비밀번호를 넣으면 됩니다.
         ${session.role === 'subadmin' ? ' 부관리자는 일반 교직원만 관리할 수 있습니다.' : ''}
+        ${session.as ? ' 최고관리자는 <b>학교관리자 지정</b>과 학교관리자의 <b>초기화 코드</b>도 만들 수 있습니다.' : ''}
       </span></p>
     </div>`;
 
@@ -91,6 +93,7 @@ export async function renderMembers(page, { session }) {
     const self = m.id === session.member?.id;
     const acts = [
       p.reset && `<button type="button" class="btn btn--soft btn--sm" data-act="reset">${icon('key')}<span>초기화 코드</span></button>`,
+      p.admin && `<button type="button" class="btn btn--ghost btn--sm" data-act="admin"><span>학교관리자로</span></button>`,
       p.role && (m.role === 'subadmin'
         ? `<button type="button" class="btn btn--ghost btn--sm" data-act="demote"><span>부관리자 해제</span></button>`
         : `<button type="button" class="btn btn--ghost btn--sm" data-act="promote">${icon('shield')}<span>부관리자로</span></button>`),
@@ -129,6 +132,31 @@ export async function renderMembers(page, { session }) {
 
     if (btn.dataset.act === 'reset') {
       await openResetDialog(sid, m, session.user.uid, who);
+      return;
+    }
+
+    if (btn.dataset.act === 'admin') {
+      const admins = members.filter((x) => x.role === 'admin');
+      const ok = await confirmDialog({
+        title: '학교관리자 지정',
+        body: `<p>${who}을(를) 이 학교의 학교관리자로 지정할까요?</p>
+          <ul class="dlg__list">
+            ${admins.length ? `<li>지금 학교관리자(<b>${admins.map((a) => esc(a.name)).join(', ')}</b>)는 일반 교직원이 됩니다.</li>` : ''}
+            <li>진행 중인 권한 인계 요청이 있으면 취소됩니다.</li>
+            <li>새 관리자는 다음에 접속할 때부터 관리자 메뉴를 봅니다.</li>
+          </ul>`,
+        ok: '지정',
+      });
+      if (!ok) return;
+      try {
+        await setSchoolAdmin(sid, m, admins);
+        admins.forEach((a) => { a.role = 'member'; });
+        m.role = 'admin';
+        toast(`${m.name} 님을 학교관리자로 지정했습니다.`, { type: 'success' });
+        renderMembersAgain();
+      } catch {
+        toast('지정하지 못했습니다. 잠시 후 다시 시도해 주세요.', { type: 'error' });
+      }
       return;
     }
 

@@ -9,7 +9,7 @@ import {
  * @returns {Promise<{
  *   user, isSuper: boolean, profile: object|null, member: object|null, school: object|null,
  *   role: 'admin'|'subadmin'|'member'|null, application: object|null,
- *   state: 'preview'|'verify-email'|'staff-broken'|'removed'|'apply'|'pending'|'ready'
+ *   state: 'preview'|'verify-email'|'staff-broken'|'removed'|'suspended'|'apply'|'pending'|'ready'
  * }>}
  */
 export async function loadSession(user) {
@@ -47,7 +47,8 @@ export async function loadSession(user) {
       s.member = { id: s.profile.memberId, ...member };
       s.school = { id: sid, ...schoolSnap.data() };
       s.role = member.role;
-      s.state = 'ready';
+      // 최고관리자가 운영을 멈춘 학교 (결정 C) — 안내 화면만 보인다
+      s.state = s.school.status === 'suspended' && !s.isSuper ? 'suspended' : 'ready';
       return s;
     }
     if (member?.leftBy) s.leftBy = member.leftBy; // 예: 'handover' (권한 인계로 학교에서 빠짐)

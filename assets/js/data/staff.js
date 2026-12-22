@@ -28,7 +28,7 @@ export async function resolveLink(code) {
   const schoolId = link.data().schoolId;
   const pub = await getDoc(doc(db, 'schoolPublic', schoolId)).catch(() => null);
   if (!pub?.exists()) return null;
-  return { code, schoolId, name: pub.data().name, open: pub.data().open === true };
+  return { code, schoolId, name: pub.data().name, open: pub.data().open === true, suspended: pub.data().suspended === true };
 }
 
 async function loginEntry(schoolId, enc) {

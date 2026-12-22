@@ -16,6 +16,9 @@ import {
 } from './pages/placeholders.js';
 import { renderShare } from './pages/share.js';
 import { renderSuperApply } from './pages/super-apply.js';
+import { renderSuperHome } from './pages/super-home.js';
+import { renderSuperSettings } from './pages/super-settings.js';
+import { renderSuperBackup } from './pages/super-backup.js';
 import { renderMembers } from './pages/members.js';
 import { renderBuses } from './pages/buses.js';
 import { renderCalendar } from './pages/calendar.js';
@@ -46,13 +49,17 @@ export const routes = [
   { path: '/admin/buses', section: 'admin', who: 'manager', icon: 'bus', label: '버스·근무 관리', short: '버스', title: '버스·근무 관리', render: live(renderBuses, renderBusesPreview) },
   { path: '/admin/schedule', section: 'admin', who: 'manager', icon: 'flag', label: '학사일정', short: '일정', title: '학사일정', render: live(renderSchedule, renderSchedulePreview) },
   { path: '/admin/stats', section: 'admin', who: 'manager', icon: 'chart', label: '통계·기록', short: '통계', title: '통계·활동 기록', render: live(renderStats, renderStatsPreview), note: () => (isPreview ? '예시 데이터 미리보기' : '') },
+  { path: '/super', section: 'super', who: 'super', icon: 'gauge', label: '전체 학교', short: '전체', title: '전체 학교 현황', render: live(renderSuperHome, renderSuperPreview), tab: true, note: () => (isPreview ? '예시 화면' : '') },
   { path: '/super/apply', section: 'super', who: 'super', icon: 'school', label: '개설 신청', short: '개설', title: '학교 버스 개설 신청', render: renderSuperApply, tab: true, live: true },
-  { path: '/super', section: 'super', who: 'super', icon: 'shield', label: '전체 학교', short: '전체', title: '전체 학교 현황', render: renderSuperPreview, note: '7단계에서 연결' },
+  { path: '/super/settings', section: 'super', who: 'super', icon: 'sliders', label: '설정', short: '설정', title: '설정', render: renderSuperSettings, tab: true, live: true },
+  { path: '/super/backup', section: 'super', who: 'super', icon: 'database', label: '백업·사용량', short: '백업', title: '백업·사용량', render: renderSuperBackup, tab: true, live: true },
 ];
 
 // 이 사람이 볼 수 있는 화면만 고른다
 export function routesFor(session) {
   if (!session || session.state === 'preview') return routes.filter((r) => !r.live); // 미리보기에는 실제 데이터가 필요한 화면을 빼고 보여 준다
+  // 최고관리자가 학교에 들어간 동안: 달력 + 학교 관리 메뉴 (신청·내 신청은 학교 직원만)
+  if (session.as) return routes.filter((r) => r.who === 'manager' || r.path === '/calendar');
   const can = (r) => {
     if (r.who === 'super') return session.isSuper;
     if (r.who === 'manager') return ['admin', 'subadmin'].includes(session.role);

@@ -56,8 +56,9 @@ service cloud.firestore {
       return isMember(sid) && member(sid, me().memberId).role in roles;
     }
 
-    function isManager(sid) {   // 학교관리자 + 부관리자
-      return roleIn(sid, ['admin', 'subadmin']);
+    // 학교관리자 + 부관리자. 최고관리자도 모든 학교에서 관리자처럼 처리할 수 있다 (대리 진입, 결정 34)
+    function isManager(sid) {
+      return roleIn(sid, ['admin', 'subadmin']) || isSuperAdmin();
     }
 
     function isSchoolAdmin(sid) {
@@ -107,6 +108,42 @@ service cloud.firestore {
     match /config/superAdmins {
       allow read: if isSuperAdmin();
       allow write: if false;
+    }
+
+    // 직위 목록 — 가입 화면(로그인 전)에서도 읽는다
+    match /config/positions {
+      allow get: if true;
+      allow write: if isSuperAdmin()
+        && request.resource.data.keys().hasOnly(['list', 'at'])
+        && request.resource.data.list is list && request.resource.data.list.size() <= 60
+        && request.resource.data.at == request.time;
+    }
+
+    // 임시공휴일 { days: { 'YYYY-MM-DD': 이름 } }
+    match /config/holidays {
+      allow get: if signedIn();
+      allow write: if isSuperAdmin()
+        && request.resource.data.keys().hasOnly(['days', 'at'])
+        && request.resource.data.days is map
+        && request.resource.data.at == request.time;
+    }
+
+    // 관내 학교 목록 보정 { hide: {코드: true}, rename: {코드: 이름}, add: {코드: {...}} }
+    match /config/directory {
+      allow get: if signedIn();
+      allow write: if isSuperAdmin()
+        && request.resource.data.keys().hasOnly(['hide', 'rename', 'add', 'at'])
+        && request.resource.data.at == request.time;
+    }
+
+    // 마지막 전체 백업
+    match /config/backup {
+      allow read, write: if isSuperAdmin();
+    }
+
+    // 모든 학교의 활동 기록을 한꺼번에 (최고관리자 첫 화면의 최근 활동)
+    match /{path=**}/logs/{lid} {
+      allow read: if isSuperAdmin();
     }
 
     // ── 로그인 계정 → 소속 ───────────────────────────
@@ -180,13 +217,19 @@ service cloud.firestore {
     // ── 공유 링크 코드 → 학교 (한 번 만들면 바뀌지 않음) ──
     match /links/{code} {
       allow get: if true;
-      allow list: if false;
+      allow list: if isSuperAdmin();
       allow create: if code.matches('^[2-9A-HJKMNP-Z]{6}$')
         && request.resource.data.keys().hasOnly(['schoolId', 'createdAt'])
         && request.resource.data.createdAt == request.time
-        && isSchoolAdmin(request.resource.data.schoolId)
-        && get(doc('schools/' + request.resource.data.schoolId)).data.linkCode == null
-        && getAfter(doc('schools/' + request.resource.data.schoolId)).data.linkCode == code;
+        && getAfter(doc('schools/' + request.resource.data.schoolId)).data.linkCode == code
+        && (
+          (isSchoolAdmin(request.resource.data.schoolId)
+            && get(doc('schools/' + request.resource.data.schoolId)).data.linkCode == null)
+          // 최고관리자가 대신 개설할 때 (학교를 같은 일괄 쓰기에서 만든다)
+          || (isSuperAdmin()
+            && (!exists(doc('schools/' + request.resource.data.schoolId))
+                || get(doc('schools/' + request.resource.data.schoolId)).data.get('linkCode', null) == null))
+        );
       allow update, delete: if false;
     }
 
@@ -285,6 +328,7 @@ service cloud.firestore {
         allow create: if isSuperAdmin() || (
           signedIn()
           && get(doc('schoolPublic/' + sid)).data.open == true
+          && get(doc('schoolPublic/' + sid)).data.get('suspended', false) != true
           && request.resource.data.keys().hasOnly(
                ['name', 'positionId', 'loginId', 'loginEnc', 'role', 'uid', 'status', 'createdAt', 'consentAt'])
           && request.resource.data.uid == request.auth.uid
@@ -333,7 +377,6 @@ service cloud.firestore {
           // 비밀번호 초기화: 새 로그인 계정 + 맞는 초기화 코드
           || (signedIn()
               && resource.data.status == 'active'
-              && resource.data.role != 'admin'
               && changedOnly(['uid', 'lastReset'])
               && request.resource.data.uid == request.auth.uid
               && exists(doc('schools/' + sid + '/resets/' + mid))
@@ -378,7 +421,7 @@ service cloud.firestore {
       match /bookings/{bid} {
         allow read: if isMember(sid) || isSuperAdmin();
         allow create: if isMember(sid) && validNewBooking(sid, bid);
-        allow update: if isMember(sid)
+        allow update: if (isMember(sid) || isSuperAdmin())
           && request.resource.data.updatedAt == request.time
           && validExtras(request.resource.data)
           && calSynced(sid, bid, request.resource.data)
@@ -431,7 +474,8 @@ service cloud.firestore {
           && d.updatedAt == request.time
           && validFields(d)
           && bid in cal.get('b', {})
-          && notBlocked(sid, d);
+          && notBlocked(sid, d)
+          && get(doc('schools/' + sid)).data.get('status', 'active') != 'suspended';
       }
 
       function reqType(d) {
@@ -561,7 +605,7 @@ service cloud.firestore {
         let after = request.resource.data;
         let id = after.get('last', '');
         let b = after.get('b', {});
-        return isMember(sid) && keysOk
+        return (isMember(sid) || isSuperAdmin()) && keysOk
           && after.at == request.time
           && id is string && id != ''
           && b.diff(beforeB).affectedKeys().hasOnly([id])
@@ -626,7 +670,7 @@ service cloud.firestore {
       // { memberId: 직원번호 또는 null(삭제된 직원의 아이디), gen: 계정 번호 }
       match /logins/{enc} {
         allow get: if true;
-        allow list: if false;
+        allow list: if isSuperAdmin(); // 전체 백업
 
         allow create: if signedIn()
           && request.resource.data.keys().hasOnly(['memberId', 'gen'])
@@ -663,11 +707,13 @@ service cloud.firestore {
       // ── 비밀번호 초기화 코드 (아무도 읽을 수 없음, 규칙만 대조) ──
       match /resets/{mid} {
         allow read: if false;
-        // 학교관리자는 교직원·부관리자에게, 부관리자는 일반 교직원에게만 발급
+        // 학교관리자는 교직원·부관리자에게, 부관리자는 일반 교직원에게만 발급.
+        // 학교관리자의 코드는 최고관리자만 발급한다 (결정 32)
         allow create, update: if exists(doc('schools/' + sid + '/members/' + mid))
           && member(sid, mid).status == 'active'
-          && ((isSchoolAdmin(sid) && member(sid, mid).role in ['member', 'subadmin'])
-              || (isManager(sid) && member(sid, mid).role == 'member'))
+          && (isSuperAdmin()
+              || (isSchoolAdmin(sid) && member(sid, mid).role in ['member', 'subadmin'])
+              || (roleIn(sid, ['admin', 'subadmin']) && member(sid, mid).role == 'member'))
           && request.resource.data.keys().hasOnly(['code', 'expiresAt', 'by'])
           && request.resource.data.code.matches('^[0-9]{6}$')
           && request.resource.data.expiresAt is timestamp

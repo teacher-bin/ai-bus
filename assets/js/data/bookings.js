@@ -343,15 +343,23 @@ const FIXED = {
   '01-01': '신정', '03-01': '삼일절', '05-05': '어린이날', '06-06': '현충일',
   '08-15': '광복절', '10-03': '개천절', '10-09': '한글날', '12-25': '성탄절',
 };
+// 최고관리자가 넣은 임시공휴일(config/holidays)을 함께 얹는다 (결정 35)
 let holidays = null;
 export async function loadHolidays() {
   if (holidays) return holidays;
-  const res = await fetch('data/holidays.json', { cache: 'no-cache' }).catch(() => null);
+  const [res, extra] = await Promise.all([
+    fetch('data/holidays.json', { cache: 'no-cache' }).catch(() => null),
+    getDoc(doc(db, 'config/holidays')).then((s) => (s.exists() ? s.data().days || {} : {})).catch(() => ({})),
+  ]);
   const file = res?.ok ? await res.json().catch(() => null) : null;
-  holidays = file?.holidays ? { map: file.holidays, fixedOnly: false } : { map: null, fixedOnly: true };
+  holidays = file?.holidays ? { map: file.holidays, fixedOnly: false, extra } : { map: null, fixedOnly: true, extra };
   return holidays;
 }
+export function setExtraHolidays(days) {
+  if (holidays) holidays.extra = { ...days };
+}
 export function holidayOf(h, date) {
+  if (h?.extra?.[date]) return h.extra[date];
   if (h?.map) return h.map[date] || '';
   return FIXED[date.slice(5)] || '';
 }
