@@ -59,11 +59,14 @@ export const LOG_GROUPS = [
 let who = null;
 export function setLogSession(session) {
   who = session?.user && (session.school || session.isSuper)
-    ? { sid: session.school?.id || null, uid: session.user.uid, name: session.member?.name || '최고관리자' }
+    ? { sid: session.school?.id || null, uid: session.user.uid, mid: session.member?.id || null, name: session.member?.name || '최고관리자' }
     : null;
 }
 
 const cut = (s, n) => String(s ?? '').slice(0, n);
+
+// 알림(notices.js)도 같은 사람 정보를 쓴다
+export const logWho = () => who;
 
 // 일괄 쓰기 b 에 기록 한 건을 더한다
 export function addLog(b, act, target = '', detail = '') {

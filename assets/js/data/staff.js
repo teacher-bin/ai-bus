@@ -10,6 +10,7 @@ import {
   doc, getDoc, collection, writeBatch, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { normalizeLoginId, encodeLoginId, staffEmail, LINK_CODE_RE } from './staff-id.js';
+import { positionName } from './positions.js';
 
 const LAST_LINK = 'aibus.lastLink';
 
@@ -70,6 +71,11 @@ export async function staffSignup(link, { name, positionId, loginId, password })
     if (entry) b.update(loginRef, { memberId: memberRef.id, gen });
     else b.set(loginRef, { memberId: memberRef.id, gen });
     b.set(doc(db, 'users', uid), { kind: 'staff', schoolId: link.schoolId, memberId: memberRef.id, createdAt: serverTimestamp() });
+    // 관리자에게 "새 직원 등록" 알림
+    b.set(doc(collection(db, 'schools', link.schoolId, 'notices')), {
+      to: 'managers', kind: 'member.join', bid: '', title: name, detail: `${positionName(positionId)} · 아이디 ${id}`,
+      by: uid, byName: name, at: serverTimestamp(),
+    });
 
     try {
       await b.commit();

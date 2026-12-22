@@ -9,7 +9,7 @@ export async function renderMy(page, { session }) {
   let list = null;
   let byId = new Map();
   page.innerHTML = '<div class="card share-empty"><div class="spinner"></div></div>';
-  page.__cleanup = watchMine(sid, session.user.uid, (l) => { list = l; draw(); }, () => {
+  page.__cleanup = watchMine(sid, session.member.id, (l) => { list = l; draw(); }, () => {
     page.innerHTML = `<div class="card share-empty">${icon('alert')}<p>내 신청을 불러오지 못했습니다. 새로고침해 주세요.</p></div>`;
   });
 

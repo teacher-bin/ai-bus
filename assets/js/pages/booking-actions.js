@@ -47,7 +47,7 @@ export function diffHtml(bk, data) {
 // 할 수 있는 일 (화면 버튼 목록)
 export function actionsFor(session, bk) {
   const st = stOf(bk);
-  const mine = bk.uid === session.user.uid;
+  const mine = session.member ? bk.memberId === session.member.id : false;
   const future = bk.date >= todayIso();
   const out = [];
   if (isManagerOf(session)) {

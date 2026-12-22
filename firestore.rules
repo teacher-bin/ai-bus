@@ -500,8 +500,9 @@ service cloud.firestore {
           && en.get('bus', '') == d.get('busText', '');
       }
 
+      // 신청자 본인 (직원 번호로 확인: 비밀번호를 초기화해 로그인 계정이 바뀌어도 내 신청이다)
       function isOwner() {
-        return resource.data.uid == request.auth.uid;
+        return resource.data.get('memberId', '') == me().get('memberId', '-');
       }
 
       // 신청자: 승인대기일 때 직접 수정
@@ -615,7 +616,8 @@ service cloud.firestore {
       function entryMatches(sid, ym, id, en) {
         let bk = getAfter(doc('schools/' + sid + '/bookings/' + id)).data;
         return bk.date[0:7] == ym
-          && en.keys().hasOnly(['d', 's', 'e', 'area', 'seats', 'n', 'own', 'dest', 'pur', 'who', 'uid', 'total', 'st', 'bus', 'rq'])
+          && en.keys().hasOnly(['d', 's', 'e', 'area', 'seats', 'n', 'own', 'dest', 'pur', 'who', 'uid', 'mid', 'total', 'st', 'bus', 'rq'])
+          && en.get('mid', bk.memberId) == bk.memberId
           && en.d == bk.date && en.s == bk.start && en.e == bk.end
           && en.area == bk.area && en.seats == bk.seats && en.n == bk.count && en.own == bk.ownBus
           && en.dest == bk.destination && en.pur == bk.purpose && en.who == bk.applicantName
@@ -641,6 +643,48 @@ service cloud.firestore {
           && isText(request.resource.data.target, 0, 80)
           && isText(request.resource.data.detail, 0, 300);
         allow update, delete: if false;
+      }
+
+      // ── 알림 (8단계, 결정 38) ─────────────────────
+      // { to: 'managers' 또는 받을 직원 번호, kind, bid(신청 번호), title, detail, by, byName, at }
+      //  - 처리하는 일괄 쓰기에 함께 넣는다. 추가만 되고 고치기·지우기는 안 된다.
+      //  - 'managers' 알림은 관리자·부관리자(와 최고관리자)만, 직원 알림은 그 직원만 읽는다.
+      //  - 읽음 표시는 알림마다 하지 않고 직원 문서의 seenAt(마지막으로 알림함을 연 시각)으로 정한다.
+      match /notices/{nid} {
+        allow read: if (resource.data.to == 'managers' && isManager(sid))
+          || (isMember(sid) && resource.data.to == me().memberId);
+        allow create: if validNotice(sid);
+        allow update, delete: if false;
+      }
+
+      function validNotice(sid) {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['to', 'kind', 'bid', 'title', 'detail', 'by', 'byName', 'at'])
+          && d.by == request.auth.uid && d.at == request.time
+          && d.to is string && d.kind is string
+          && isText(d.bid, 0, 40) && isText(d.title, 0, 80) && isText(d.detail, 0, 200)
+          && (
+            // 직원 → 관리자: 내 신청의 접수·수정·철회·요청
+            (d.to == 'managers' && isMember(sid)
+              && d.kind.matches('^booking[.](new|edit|withdraw|reqEdit|reqCancel|reqWithdraw)$')
+              && getAfter(doc('schools/' + sid + '/bookings/' + d.bid)).data.memberId == me().memberId
+              && d.byName == member(sid, me().memberId).name)
+            // 새 직원 등록 → 관리자 (링크에서 가입하는 일괄 쓰기 안에서만)
+            || (d.to == 'managers' && d.kind == 'member.join' && d.bid == '' && joinedNow(sid, d.byName))
+            // 관리자 → 신청자: 처리 결과
+            || (d.to != 'managers' && isManager(sid)
+              && d.kind.matches('^booking[.](approve|reject|cancel|reassign|applyEdit|decline)$')
+              && getAfter(doc('schools/' + sid + '/bookings/' + d.bid)).data.memberId == d.to
+              && (isSuperAdmin() ? d.byName == '최고관리자' : d.byName == member(sid, me().memberId).name))
+          );
+      }
+
+      function joinedNow(sid, name) {
+        let u = getAfter(doc('users/' + request.auth.uid)).data;
+        let m = getAfter(doc('schools/' + sid + '/members/' + u.memberId)).data;
+        return u.get('schoolId', '') == sid && m.uid == request.auth.uid && m.status == 'active'
+          && m.name == name
+          && !exists(doc('schools/' + sid + '/members/' + u.memberId));
       }
 
       // ── 운전주무관 근무상황 (출장·연가 등) — 관리자·부관리자 ──

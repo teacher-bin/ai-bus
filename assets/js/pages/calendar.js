@@ -79,7 +79,7 @@ export async function renderCalendar(page, { session }) {
     const bars = [...history, monthLive.length];
     const prev = history[history.length - 1] ?? 0;
     const rate = usage(monthLive);
-    const listItems = isManager ? waiting : upcoming.filter((e) => e.uid === session.user.uid);
+    const listItems = isManager ? waiting : upcoming.filter((e) => (e.mid ? e.mid === session.member?.id : e.uid === session.user.uid));
 
     page.innerHTML = `
       <section class="bento">

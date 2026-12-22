@@ -10,6 +10,7 @@ import { positionName } from './data/positions.js';
 import { listBuses } from './data/buses.js';
 import { openBookingForm } from './pages/booking-form.js';
 import { setLogSession } from './data/logs.js';
+import { mountBell, toggleBell, unmountBell } from './pages/notices.js';
 import { checkHandover } from './pages/handover.js';
 import { getSchool, asSession } from './data/super.js';
 
@@ -137,7 +138,7 @@ export function renderShell(root, s) {
             <span class="topbar__note" data-slot="note" hidden></span>
           </div>
           <div class="topbar__actions">
-            <button type="button" class="icon-btn" data-action="bell" aria-label="알림">${icon('bell')}</button>
+            <button type="button" class="icon-btn" data-action="bell" aria-label="알림" aria-haspopup="dialog" aria-expanded="false">${icon('bell')}</button>
             ${canBook ? `<button type="button" class="btn btn--primary topbar__new" data-action="new">${icon('plus')}<span>배차 신청</span></button>` : ''}
             <button type="button" class="icon-btn topbar__me" data-action="menu" aria-label="내 계정" aria-haspopup="menu">${avatar(s)}</button>
           </div>
@@ -172,6 +173,7 @@ export function renderShell(root, s) {
     });
   }
   onRoute(true);
+  mountBell(root, s);
   checkSetup(root);
   if (!isPreview) checkHandover(root, s);
 }
@@ -193,9 +195,10 @@ function bindShell(root) {
       openMenu(menu, target);
     } else if (action === 'logout') {
       closeMenu(menu);
+      unmountBell();
       await logout();
     } else if (action === 'bell') {
-      toast('새 알림이 없어요. 알림 기능은 8단계에서 연결됩니다.');
+      toggleBell();
     } else if (action === 'new') {
       if (isPreview) toast('미리보기에서는 신청할 수 없습니다.');
       else openBookingForm(session, {});
