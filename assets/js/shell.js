@@ -66,8 +66,9 @@ function navHtml() {
 }
 
 // 휴대폰: 아래 탭에 없는 화면(직원 관리·버스·통계 등)은 계정 메뉴에서 연다
+//  (도움말은 PC·휴대폰 모두 계정 메뉴에 따로 둔다)
 function moreHtml() {
-  const more = visible.filter((r) => !r.tab);
+  const more = visible.filter((r) => !r.tab && r.section !== 'help');
   if (!more.length) return '';
   return `<div class="menu__more">${more.map((r) => `
     <a class="menu__item" role="menuitem" href="#${r.path}" data-close-menu>${icon(r.icon)}${esc(r.label)}</a>`).join('')}</div>`;
@@ -161,6 +162,7 @@ export function renderShell(root, s) {
           <span>${esc(displaySub(s))}</span>
         </div>
         ${moreHtml()}
+        <a class="menu__item" role="menuitem" href="#/help" data-close-menu>${icon('info')}도움말·사용 안내</a>
         <button type="button" class="menu__item" role="menuitem" data-privacy data-close-menu>${icon('shield')}개인정보 처리방침</button>
         <button type="button" class="menu__item" role="menuitem" data-action="logout">${icon('logout')}로그아웃</button>
       </div>
